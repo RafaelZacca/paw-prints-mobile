@@ -1,6 +1,6 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '14.0'
+platform :ios, '15.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -27,4 +27,15 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+
+  # Plugin podspecs declare iOS 14.0; Xcode 27 only builds for iOS 15.0 or later.
+  # Build every pod for the app's minimum (the platform above) or higher.
+  app_target = installer.aggregate_targets.first.platform.deployment_target.to_s
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < app_target.to_f
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = app_target
+      end
+    end
+  end
 end
