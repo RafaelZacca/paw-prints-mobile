@@ -53,7 +53,10 @@ cd paw-prints-app
 
 ### 2. Install Dependencies
 
+Use the Node version pinned in `.nvmrc` (e.g. via [nvm](https://github.com/nvm-sh/nvm)):
+
 ```bash
+nvm use
 npm install
 ```
 
@@ -86,12 +89,23 @@ ionic serve
 
 ### 2. Run on Android/iOS (Capacitor)
 
+The iOS app targets **iOS 15.0 or later**. Its native dependencies use CocoaPods, pinned with Bundler: install the Ruby version from `.ruby-version` (e.g. via [rbenv](https://github.com/rbenv/rbenv)), then install the gems once:
+
+```bash
+rbenv install    # reads .ruby-version
+bundle install   # installs the CocoaPods version pinned in Gemfile.lock
+```
+
+Then build and sync. `npx cap sync` finds the `Gemfile` and runs `bundle exec pod install` for iOS:
+
 ```bash
 npm run build
 npx cap sync
 npx cap open android
 npx cap open ios
 ```
+
+> To refresh only the iOS pods: `cd ios/App && bundle exec pod install`.
 
 ## 🔐 Authentication
 
