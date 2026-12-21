@@ -20,6 +20,7 @@ import {
   medkitOutline,
   searchOutline,
   bandageOutline,
+  cameraOutline,
 } from 'ionicons/icons';
 
 /**
@@ -48,5 +49,6 @@ export function registerAppIcons(): void {
     'medkit-outline': medkitOutline,
     'search-outline': searchOutline,
     'bandage-outline': bandageOutline,
+    'camera-outline': cameraOutline,
   });
 }
