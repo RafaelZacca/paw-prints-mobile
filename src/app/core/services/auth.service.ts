@@ -5,7 +5,28 @@ import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 
-const CALLBACK_URL_PREFIX = 'pawprints://callback';
+/**
+ * Parses a sign-in callback link, `pawprints://callback?token=…`. Both iOS
+ * and Android deliver the URL as opened, which WHATWG URL parsing reads as
+ * scheme `pawprints:`, host `callback` and an empty path (`/` with a trailing
+ * slash). Anything else, look-alikes such as `pawprints://callbackevil`
+ * included, isn't a callback and returns null, as does a malformed URL.
+ */
+export function parseSignInCallback(url: string): { token: string | null } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+
+  const isCallback =
+    parsed.protocol === 'pawprints:' &&
+    parsed.host === 'callback' &&
+    (parsed.pathname === '' || parsed.pathname === '/');
+
+  return isCallback ? { token: parsed.searchParams.get('token') } : null;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -19,7 +40,7 @@ export class AuthService {
 
   /**
    * Starts handling sign-in deep links for the lifetime of the app. Called
-   * once at startup (see main.ts), so every `pawprints://callback` link is
+   * once at startup (see app.config.ts), so every `pawprints://callback` link is
    * handled whatever page is showing, not only while the login page exists.
    * Repeated calls keep the single listener.
    */
@@ -31,12 +52,15 @@ export class AuthService {
   }
 
   async handleDeepLink(url: string): Promise<void> {
-    if (!url?.startsWith(CALLBACK_URL_PREFIX)) {
+    const callback = parseSignInCallback(url);
+    if (!callback) {
+      // Never log the URL itself: it may carry a token.
+      console.warn('Ignoring a deep link that is not the sign-in callback');
       return;
     }
 
     console.log('Sign-in deep link received');
-    const token = new URL(url).searchParams.get('token');
+    const { token } = callback;
 
     if (token) {
       await Preferences.set({ key: 'access_token', value: token });

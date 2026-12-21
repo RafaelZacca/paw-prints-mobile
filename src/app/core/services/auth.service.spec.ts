@@ -39,6 +39,22 @@ describe('AuthService', () => {
     expect(addListener.calls.mostRecent().args[0] as string).toBe('appUrlOpen');
   });
 
+  it('should pass the opened URL from the listener to the deep-link handler', async () => {
+    const addListener = jasmine
+      .createSpy('addListener')
+      .and.resolveTo({ remove: () => Promise.resolve() });
+    (service as { app: unknown }).app = { addListener };
+
+    await service.listenForDeepLink();
+    const listener = addListener.calls.mostRecent().args[1] as (event: {
+      url: string;
+    }) => Promise<void>;
+    await listener({ url: 'pawprints://callback?token=from-listener' });
+
+    expect(await storedToken()).toBe('from-listener');
+    expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
+  });
+
   it('should store the token, close the browser and load home for a callback link', async () => {
     await service.handleDeepLink('pawprints://callback?token=first');
 
@@ -66,9 +82,42 @@ describe('AuthService', () => {
 
   it('should leave the session alone for a callback without a token', async () => {
     await service.handleDeepLink('pawprints://callback');
+    await service.handleDeepLink('pawprints://callback?token=');
 
     expect(await storedToken()).toBeNull();
     expect(redirectTo).not.toHaveBeenCalled();
+  });
+
+  it('should accept the callback with a trailing slash', async () => {
+    await service.handleDeepLink('pawprints://callback/?token=slash');
+
+    expect(await storedToken()).toBe('slash');
+    expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
+  });
+
+  it('should ignore look-alike links that only start like the callback', async () => {
+    await service.handleDeepLink('pawprints://callbackevil?token=abc');
+    await service.handleDeepLink('pawprints://callback.evil.com?token=abc');
+    await service.handleDeepLink('pawprints://callback/extra?token=abc');
+    await service.handleDeepLink('pawprints:callback?token=abc');
+    await service.handleDeepLink('evil://callback?token=abc');
+
+    expect(await storedToken()).toBeNull();
+    expect(closeBrowser).not.toHaveBeenCalled();
+    expect(redirectTo).not.toHaveBeenCalled();
+  });
+
+  it('should ignore a malformed link without throwing or logging it', async () => {
+    const warn = spyOn(console, 'warn');
+
+    await expectAsync(service.handleDeepLink('pawprints://callback:abc?token=abc')).toBeResolved();
+    await expectAsync(service.handleDeepLink('')).toBeResolved();
+
+    expect(await storedToken()).toBeNull();
+    expect(redirectTo).not.toHaveBeenCalled();
+    for (const args of warn.calls.allArgs()) {
+      expect(args.join(' ')).not.toContain('abc');
+    }
   });
 
   it('should ignore links that are not the sign-in callback', async () => {
