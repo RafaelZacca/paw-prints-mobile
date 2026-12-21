@@ -3,38 +3,60 @@ import { environment } from '@environments/environment';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+
+const CALLBACK_URL_PREFIX = 'pawprints://callback';
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
-  constructor() {
-    this.listenForDeepLink();
+  /** Capacitor plugin proxies, held as fields so specs can substitute them. */
+  readonly app: Pick<typeof App, 'addListener'> = App;
+  readonly browser: Pick<typeof Browser, 'close'> = Browser;
+
+  private deepLinkListener?: Promise<PluginListenerHandle>;
+
+  /**
+   * Starts handling sign-in deep links for the lifetime of the app. Called
+   * once at startup (see main.ts), so every `pawprints://callback` link is
+   * handled whatever page is showing, not only while the login page exists.
+   * Repeated calls keep the single listener.
+   */
+  listenForDeepLink(): Promise<PluginListenerHandle> {
+    this.deepLinkListener ??= this.app.addListener('appUrlOpen', (event) =>
+      this.handleDeepLink(event.url),
+    );
+    return this.deepLinkListener;
   }
 
-  listenForDeepLink() {
-    App.addListener('appUrlOpen', async (event) => {
-      console.log('Deep link opened', event);
+  async handleDeepLink(url: string): Promise<void> {
+    if (!url?.startsWith(CALLBACK_URL_PREFIX)) {
+      return;
+    }
 
-      const url = event.url;
-      if (url && url.startsWith('pawprints://callback')) {
-        const urlObj = new URL(url);
-        const token = urlObj.searchParams.get('token');
+    console.log('Sign-in deep link received');
+    const token = new URL(url).searchParams.get('token');
 
-        if (token) {
-          console.log('Token received from deep link:', token);
+    if (token) {
+      await Preferences.set({ key: 'access_token', value: token });
+    }
 
-          await Preferences.set({ key: 'access_token', value: token });
+    // Close the sign-in browser. There is none when the link was opened from
+    // elsewhere, and that's fine.
+    await this.browser.close().catch(() => undefined);
 
-          // Navigate to Home Page
-          window.location.href = 'tabs/home'; // (or Angular router navigation if you want later)
-        }
+    if (token) {
+      this.redirectTo('/tabs/home');
+    }
+  }
 
-        // Close the external browser (Capacitor Browser plugin)
-        await Browser.close();
-      }
-    });
+  /**
+   * Full page load so every page and service starts over with the new
+   * session. The path is absolute, so it works from any route.
+   */
+  redirectTo(path: string): void {
+    window.location.assign(path);
   }
 
   async loginWithGoogle() {
