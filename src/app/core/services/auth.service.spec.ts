@@ -144,6 +144,13 @@ describe('parseSignInCallback', () => {
       ['pawprints://callback?', null],
       ['pawprints://callback?token=', null],
       ['pawprints://callback?other=1', null],
+      // A token after "#" is in the fragment, never the query.
+      ['pawprints://callback#token=x', null],
+      ['pawprints://callback#?token=x', null],
+      ['pawprints://callback?a=1#&token=x', null],
+      // Duplicates: the first token wins, even when it is empty.
+      ['pawprints://callback?token=a&token=b', 'a'],
+      ['pawprints://callback?token=&token=b', null],
     ];
 
     for (const [url, token] of cases) {
