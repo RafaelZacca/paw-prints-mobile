@@ -6,26 +6,34 @@ import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 
 /**
- * Parses a sign-in callback link, `pawprints://callback?token=…`. Both iOS
- * and Android deliver the URL as opened, which WHATWG URL parsing reads as
- * scheme `pawprints:`, host `callback` and an empty path (`/` with a trailing
- * slash). Anything else, look-alikes such as `pawprints://callbackevil`
- * included, isn't a callback and returns null, as does a malformed URL.
+ * `pawprints://callback`, with an optional trailing slash, query and
+ * fragment, and nothing else. The scheme and host are matched
+ * case-insensitively, as URL schemes and hosts are. Group 1 is the query.
+ */
+const SIGN_IN_CALLBACK = /^pawprints:\/\/callback\/?(?:\?([^#]*))?(?:#.*)?$/i;
+
+/**
+ * Parses a sign-in callback link, `pawprints://callback?token=…`, and
+ * returns its token (null when missing or empty), or null when the link
+ * isn't the callback. Look-alikes such as `pawprints://callbackevil`,
+ * `pawprints://callback/extra` or `pawprints:///callback` aren't callbacks.
+ *
+ * It matches the raw string instead of using `new URL()`: how URL parses the
+ * host of a custom (non-special) scheme depends on the engine. Chromium only
+ * reports `callback` as the host from version 130; older Android System
+ * WebViews give an empty host and the path `//callback`, and Android 6/7
+ * devices (minSdk 23) can't update past them. The query is decoded with
+ * URLSearchParams, which behaves the same on every supported engine.
+ * Nothing here throws.
  */
 export function parseSignInCallback(url: string): { token: string | null } | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
+  const match = typeof url === 'string' ? SIGN_IN_CALLBACK.exec(url) : null;
+  if (!match) {
     return null;
   }
 
-  const isCallback =
-    parsed.protocol === 'pawprints:' &&
-    parsed.host === 'callback' &&
-    (parsed.pathname === '' || parsed.pathname === '/');
-
-  return isCallback ? { token: parsed.searchParams.get('token') } : null;
+  const token = new URLSearchParams(match[1] ?? '').get('token');
+  return { token: token || null };
 }
 
 @Injectable({

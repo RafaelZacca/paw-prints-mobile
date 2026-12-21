@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Preferences } from '@capacitor/preferences';
 
-import { AuthService } from './auth.service';
+import { AuthService, parseSignInCallback } from './auth.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -127,5 +127,61 @@ describe('AuthService', () => {
     expect(await storedToken()).toBeNull();
     expect(closeBrowser).not.toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('parseSignInCallback', () => {
+  it('should read the token from callback links', () => {
+    const cases: [string, string | null][] = [
+      ['pawprints://callback?token=abc', 'abc'],
+      ['pawprints://callback/?token=abc', 'abc'],
+      ['PawPrints://CALLBACK?token=abc', 'abc'],
+      ['pawprints://callback?state=mobile&token=a.b-c_d', 'a.b-c_d'],
+      ['pawprints://callback?token=a%2Fb', 'a/b'],
+      ['pawprints://callback?token=abc#fragment', 'abc'],
+      ['pawprints://callback', null],
+      ['pawprints://callback/', null],
+      ['pawprints://callback?', null],
+      ['pawprints://callback?token=', null],
+      ['pawprints://callback?other=1', null],
+    ];
+
+    for (const [url, token] of cases) {
+      expect(parseSignInCallback(url)).withContext(url).toEqual({ token });
+    }
+  });
+
+  it('should reject look-alike and malformed links', () => {
+    const rejected = [
+      'pawprints://callbackevil?token=x',
+      'pawprints://callback.evil.com?token=x',
+      'pawprints://callback/extra?token=x',
+      'pawprints://callback:80?token=x',
+      'pawprints://callback:abc?token=x',
+      'pawprints://user@callback?token=x',
+      'pawprints:callback?token=x',
+      'pawprints:///callback?token=x',
+      'pawprints:/callback?token=x',
+      'evil://callback?token=x',
+      'xpawprints://callback?token=x',
+      ' pawprints://callback?token=x',
+      'https://callback?token=x',
+      '',
+    ];
+
+    for (const url of rejected) {
+      expect(parseSignInCallback(url)).withContext(url).toBeNull();
+    }
+    expect(parseSignInCallback(undefined as unknown as string)).toBeNull();
+  });
+
+  it('should not depend on the engine parsing custom-scheme hosts with URL', () => {
+    // Chromium < 130 parses pawprints://callback with an empty host, so the
+    // parser must not use URL at all.
+    const url = spyOn(window, 'URL').and.throwError('URL must not be used');
+
+    expect(parseSignInCallback('pawprints://callback?token=abc')).toEqual({ token: 'abc' });
+    expect(parseSignInCallback('pawprints://callbackevil?token=abc')).toBeNull();
+    expect(url).not.toHaveBeenCalled();
   });
 });
