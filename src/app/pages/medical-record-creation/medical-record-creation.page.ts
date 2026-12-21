@@ -87,7 +87,7 @@ export class MedicalRecordCreationPage {
       ...this.medicalRecord,
       type: this.selectedMedicalType,
       imageBase64: this.uploadedImage,
-      petId: this.petId,
+      petId: Number(this.petId),
     };
 
     this.medicalRecordService.createMedicalRecord(medicalRecordPayload).subscribe({
