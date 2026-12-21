@@ -1,10 +1,19 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonButton,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonInput,
+  IonTextarea,
+  IonModal,
+  IonDatetime,
+} from '@ionic/angular/standalone';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { IonModal } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MedicalRecordService } from '@services/medical-record.service';
@@ -15,7 +24,19 @@ import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
   templateUrl: './medical-record-creation.page.html',
   styleUrls: ['./medical-record-creation.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonButton,
+    IonIcon,
+    IonItem,
+    IonLabel,
+    IonInput,
+    IonTextarea,
+    IonModal,
+    IonDatetime,
+  ],
 })
 export class MedicalRecordCreationPage {
   @ViewChild('birthDateModal') dateModal!: IonModal;
