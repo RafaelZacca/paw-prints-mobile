@@ -6,9 +6,15 @@ import {
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting
 } from '@angular/platform-browser-dynamic/testing';
+import { registerAppIcons } from '@shared/utils/icon.utils';
 
 // First, initialize the Angular testing environment.
 getTestBed().initTestEnvironment(
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting(),
 );
+
+// Register the app's Ionicons as main.ts does. Unregistered icon names make <ion-icon> log
+// warnings from its async load, which can reach Karma after the run is complete; Karma then
+// re-arms its no-activity timer and reports a spurious "Disconnected" 30 s later.
+registerAppIcons();
