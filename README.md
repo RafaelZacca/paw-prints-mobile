@@ -98,7 +98,7 @@ npx cap open ios
 The app uses Google OAuth for login.
 
 - First time: User is redirected to Google Login
-- Once authenticated: Token is stored securely (`Capacitor Storage`)
+- Once authenticated: Token is stored securely (`Capacitor Preferences`)
 
 All authenticated API calls automatically inject the JWT using an **Auth Interceptor**.
 

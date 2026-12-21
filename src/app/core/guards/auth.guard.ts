@@ -1,11 +1,11 @@
 import { CanActivateFn, Router } from '@angular/router';
 import { inject } from '@angular/core';
-import { Storage } from '@capacitor/storage';
+import { Preferences } from '@capacitor/preferences';
 
 export const authGuard: CanActivateFn = async (route, state) => {
   const router = inject(Router);
 
-  const tokenResult = await Storage.get({ key: 'access_token' });
+  const tokenResult = await Preferences.get({ key: 'access_token' });
   const token = tokenResult.value;
 
   if (token) {

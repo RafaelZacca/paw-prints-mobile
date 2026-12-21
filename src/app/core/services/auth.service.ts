@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { environment } from '@environments/environment';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
-import { Storage } from '@capacitor/storage';
+import { Preferences } from '@capacitor/preferences';
 import { Capacitor } from '@capacitor/core';
 
 @Injectable({
@@ -25,7 +25,7 @@ export class AuthService {
         if (token) {
           console.log('Token received from deep link:', token);
 
-          await Storage.set({ key: 'access_token', value: token });
+          await Preferences.set({ key: 'access_token', value: token });
 
           // Navigate to Home Page
           window.location.href = 'tabs/home'; // (or Angular router navigation if you want later)

@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { AuthService } from '@services/auth.service';
 import { Router } from '@angular/router';
-import { Storage } from '@capacitor/storage';
+import { Preferences } from '@capacitor/preferences';
 import { LoaderService } from '@services/loader.service';
 
 @Component({
@@ -35,7 +35,7 @@ export class LoginPage {
   }
 
   async checkLoggedIn() {
-    const tokenResult = await Storage.get({ key: 'access_token' });
+    const tokenResult = await Preferences.get({ key: 'access_token' });
     const token = tokenResult.value;
 
     if (token) {
