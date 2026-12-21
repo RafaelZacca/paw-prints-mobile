@@ -65,6 +65,36 @@ describe('MedicalRecordCreationPage', () => {
     expect(component).toBeTruthy();
   });
 
+  it('should define every Ionic form element it renders', () => {
+    for (const tag of ['ion-input', 'ion-textarea', 'ion-datetime', 'ion-modal', 'ion-item']) {
+      expect(customElements.get(tag)).withContext(tag).toBeDefined();
+    }
+  });
+
+  it('should bind typed title and description to the model', async () => {
+    const host: HTMLElement = fixture.nativeElement;
+    const typeInto = async (tag: 'ion-input' | 'ion-textarea', value: string) => {
+      const el = host.querySelector(tag) as HTMLElement;
+      let native = el.querySelector<HTMLInputElement>('input, textarea');
+      for (let i = 0; !native && i < 50; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        native = el.querySelector<HTMLInputElement>('input, textarea');
+      }
+      if (!native) {
+        fail(`${tag} never rendered its native field`);
+        return;
+      }
+      native.value = value;
+      native.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    await typeInto('ion-input', 'Control anual');
+    await typeInto('ion-textarea', 'Todo bien');
+
+    expect(component.medicalRecord.title).toBe('Control anual');
+    expect(component.medicalRecord.description).toBe('Todo bien');
+  });
+
   it('should send a contract-compliant payload with petId as a number', () => {
     fillForm();
     component.uploadedImage = 'data:image/jpeg;base64,AAAA';

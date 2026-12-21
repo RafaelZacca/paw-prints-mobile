@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
+import { provideIonicAngular } from '@ionic/angular/standalone';
 
 import { FullscreenLoaderComponent } from './fullscreen-loader.component';
 
@@ -9,8 +9,8 @@ describe('FullscreenLoaderComponent', () => {
 
   beforeEach(waitForAsync(() => {
     TestBed.configureTestingModule({
-      declarations: [ FullscreenLoaderComponent ],
-      imports: [IonicModule.forRoot()]
+      imports: [FullscreenLoaderComponent],
+      providers: [provideIonicAngular()],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FullscreenLoaderComponent);
