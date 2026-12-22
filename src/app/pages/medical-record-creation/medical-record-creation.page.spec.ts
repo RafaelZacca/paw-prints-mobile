@@ -496,6 +496,7 @@ describe('MedicalRecordCreationPage', () => {
       expect(sentPayload().type as string).toBe('SURGERY');
     });
   });
+
   describe('uploadPhoto', () => {
     let getPhoto: jasmine.Spy;
     let getPlatform: jasmine.Spy;

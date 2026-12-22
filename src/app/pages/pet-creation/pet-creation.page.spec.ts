@@ -1,12 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
-import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { PetService } from '@services/pet.service';
 import { UserService } from '@services/user.service';
@@ -56,6 +55,7 @@ describe('PetCreationPage', () => {
       expect(customElements.get(tag)).withContext(tag).toBeDefined();
     }
   });
+
   describe('uploadPhoto', () => {
     let getPhoto: jasmine.Spy;
     let getPlatform: jasmine.Spy;
