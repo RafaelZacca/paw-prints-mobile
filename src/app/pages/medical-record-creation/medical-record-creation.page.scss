@@ -161,6 +161,17 @@
         }
     }
 
+    // "Campo obligatorio" under a required field (type, title, date, description). Sized like
+    // Ionic's own helper/error text; pulled up into the field's bottom margin.
+    .field-error {
+        color: var(--ion-color-danger);
+        font-size: 12px;
+        line-height: 16px;
+        padding-left: 16px;
+        margin-top: -12px;
+        margin-bottom: 12px;
+    }
+
     .gender-selection {
         display: flex;
         justify-content: space-around;

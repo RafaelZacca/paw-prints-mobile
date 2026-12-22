@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ToastController, provideIonicAngular } from '@ionic/angular/standalone';
+import { Subject, of, throwError } from 'rxjs';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
+import { MedicalRecord } from '@models/medical-record.model';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 
 describe('MedicalRecordCreationPage', () => {
@@ -12,6 +14,8 @@ describe('MedicalRecordCreationPage', () => {
   let fixture: ComponentFixture<MedicalRecordCreationPage>;
   let medicalRecordService: jasmine.SpyObj<MedicalRecordService>;
   let router: Router;
+  let toastController: jasmine.SpyObj<ToastController>;
+  let toast: { present: jasmine.Spy };
 
   const fillForm = () => {
     component.selectMedicalType(MedicalRecordTypes.CHECKUP);
@@ -24,6 +28,40 @@ describe('MedicalRecordCreationPage', () => {
 
   const sentPayload = (): CreateMedicalRecordDto =>
     medicalRecordService.createMedicalRecord.calls.mostRecent().args[0];
+
+  const host = (): HTMLElement => fixture.nativeElement;
+  const submitBtn = () =>
+    host().querySelector('.add-medical-record-button') as HTMLIonButtonElement;
+  const fieldError = (field: 'type' | 'title' | 'description' | 'date') =>
+    host().querySelector<HTMLElement>(`#${field}-error`);
+  const markedFields = () =>
+    (['type', 'title', 'description', 'date'] as const).filter((field) => fieldError(field));
+
+  // Blurs the native field inside an ion-input/ion-textarea, so Ionic emits the real `ionBlur`
+  // that its value accessor turns into "touched".
+  const blurField = async (tag: 'ion-input' | 'ion-textarea') => {
+    const el = host().querySelector(tag) as HTMLElement;
+    let native = el.querySelector<HTMLElement>('input, textarea');
+    for (let i = 0; !native && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      native = el.querySelector<HTMLElement>('input, textarea');
+    }
+    if (!native) {
+      fail(`${tag} never rendered its native field`);
+      return;
+    }
+    const ionBlur = jasmine.createSpy('ionBlur');
+    el.addEventListener('ionBlur', ionBlur, { once: true });
+    native.dispatchEvent(new FocusEvent('focus'));
+    native.dispatchEvent(new FocusEvent('blur'));
+    expect(ionBlur).withContext(`${tag} emitted ionBlur`).toHaveBeenCalled();
+  };
+
+  const render = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
 
   beforeEach(() => {
     medicalRecordService = jasmine.createSpyObj<MedicalRecordService>('MedicalRecordService', [
@@ -40,12 +78,19 @@ describe('MedicalRecordCreationPage', () => {
       }),
     );
 
+    // Never the real controller: an Ionic overlay still animating after Jasmine finishes
+    // makes Karma report "Disconnected" (see PPM-001a).
+    toast = { present: jasmine.createSpy('present').and.resolveTo() };
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo(toast as unknown as HTMLIonToastElement);
+
     TestBed.configureTestingModule({
       imports: [MedicalRecordCreationPage],
       providers: [
         provideIonicAngular(),
         provideRouter([]),
         { provide: MedicalRecordService, useValue: medicalRecordService },
+        { provide: ToastController, useValue: toastController },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } },
@@ -134,5 +179,282 @@ describe('MedicalRecordCreationPage', () => {
     component.submitMedicalRecord();
 
     expect(sentPayload().imageBase64).toBe('');
+  });
+
+  describe('required fields', () => {
+    it('should start with the button enabled and no field marked, then mark all four on submit', async () => {
+      await render();
+
+      expect(submitBtn().disabled).toBeFalse();
+      expect(markedFields()).toEqual([]);
+      expect(component.titleModel.touched).toBeFalse();
+      expect(component.descriptionModel.touched).toBeFalse();
+      expect(component.isFormValid).toBeFalse();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(markedFields()).toEqual(['type', 'title', 'description', 'date']);
+      for (const field of markedFields()) {
+        expect(fieldError(field)!.textContent!.trim()).withContext(field).toBe('Campo obligatorio');
+      }
+      expect(component.titleModel.touched && component.titleModel.invalid).toBeTrue();
+      expect(component.descriptionModel.touched && component.descriptionModel.invalid).toBeTrue();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    const missingCases: {
+      name: string;
+      field: 'type' | 'title' | 'description' | 'date';
+      clear: () => void;
+    }[] = [
+      { name: 'no type', field: 'type', clear: () => (component.selectedMedicalType = null) },
+      { name: 'an empty title', field: 'title', clear: () => (component.medicalRecord.title = '') },
+      {
+        name: 'a whitespace-only title',
+        field: 'title',
+        clear: () => (component.medicalRecord.title = '   '),
+      },
+      {
+        name: 'an empty description',
+        field: 'description',
+        clear: () => (component.medicalRecord.description = ''),
+      },
+      {
+        name: 'a whitespace-only description',
+        field: 'description',
+        clear: () => (component.medicalRecord.description = ' \n '),
+      },
+      { name: 'no date', field: 'date', clear: () => (component.medicalRecord.date = '') },
+    ];
+
+    for (const { name, field, clear } of missingCases) {
+      it(`should send nothing and mark only the ${field} with ${name}, then send once it is filled`, async () => {
+        fillForm();
+        clear();
+        await render();
+
+        expect(component.isFormValid).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+
+        component.submitMedicalRecord();
+        await render();
+
+        expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(markedFields()).toEqual([field]);
+        expect(component.titleModel.invalid).toBe(field === 'title');
+        expect(component.descriptionModel.invalid).toBe(field === 'description');
+
+        fillForm();
+        await render();
+        expect(markedFields()).toEqual([]);
+
+        component.submitMedicalRecord();
+
+        expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('should mark a touched blank title or description without a submit, and clear it once filled', async () => {
+      component.medicalRecord.title = '  ';
+      component.medicalRecord.description = '';
+      await render();
+      expect(component.titleModel.touched).toBeFalse();
+
+      await blurField('ion-input');
+      await render();
+
+      expect(component.titleModel.touched).toBeTrue();
+      expect(component.titleModel.hasError('notBlank')).toBeTrue();
+      expect(markedFields()).toEqual(['title']);
+
+      expect(component.descriptionModel.touched).toBeFalse();
+      await blurField('ion-textarea');
+      await render();
+      expect(component.descriptionModel.touched).toBeTrue();
+      expect(component.descriptionModel.hasError('notBlank')).toBeTrue();
+      expect(markedFields()).toEqual(['title', 'description']);
+
+      component.medicalRecord.title = 'x';
+      component.medicalRecord.description = 'y';
+      await render();
+
+      expect(component.titleModel.valid).toBeTrue();
+      expect(component.descriptionModel.valid).toBeTrue();
+      expect(markedFields()).toEqual([]);
+      expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+    });
+
+    it('should mark the date when the picker closes without one, and clear it once picked', async () => {
+      component.openDatePicker();
+      component.onDateModalDismissed();
+      await render();
+
+      expect(component.showDateModal).toBeFalse();
+      expect(markedFields()).toEqual(['date']);
+
+      component.medicalRecord.date = '2026-12-21T10:30:00';
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should not mark the date when one is picked', async () => {
+      component.openDatePicker();
+      component.medicalRecord.date = '2026-12-21T10:30:00';
+      component.onDateSelected();
+      component.onDateModalDismissed();
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should mark the type only after a submit, and clear it once a type is selected', async () => {
+      fillForm();
+      component.selectedMedicalType = null;
+      component.onDateModalDismissed();
+      await render();
+      expect(fieldError('type')).toBeNull();
+
+      component.submitMedicalRecord();
+      await render();
+      expect(markedFields()).toEqual(['type']);
+
+      component.selectMedicalType(MedicalRecordTypes.CHECKUP);
+      await render();
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should send a valid form without a photo once, with an empty imageBase64', async () => {
+      fillForm();
+      await render();
+
+      expect(component.isFormValid).toBeTrue();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().imageBase64).toBe('');
+      expect(markedFields()).toEqual([]);
+    });
+  });
+
+  describe('while saving', () => {
+    it('should send one request for rapid taps and keep the button disabled only while it is in flight', async () => {
+      const response = new Subject<MedicalRecord>();
+      medicalRecordService.createMedicalRecord.and.returnValue(response);
+      spyOn(console, 'error');
+      fillForm();
+      await render();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+
+      response.error(new Error('boom'));
+      await render();
+
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    it('should stay disabled after a successful save while navigating away', async () => {
+      const response = new Subject<MedicalRecord>();
+      medicalRecordService.createMedicalRecord.and.returnValue(response);
+      fillForm();
+
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      response.next({
+        id: 1,
+        petId: 7,
+        title: 'Control anual',
+        type: MedicalRecordTypes.CHECKUP,
+        description: 'Todo bien',
+        date: '2026-12-21T10:30:00',
+      });
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+    });
+  });
+
+  describe('when saving fails', () => {
+    for (const status of [500, 401]) {
+      it(`should show the error toast for ${status}, keep the values and allow a retry`, async () => {
+        spyOn(console, 'error');
+        medicalRecordService.createMedicalRecord.and.returnValue(
+          throwError(() => new HttpErrorResponse({ status })),
+        );
+        fillForm();
+        component.uploadedImage = 'data:image/jpeg;base64,AAAA';
+        await render();
+
+        component.submitMedicalRecord();
+        await render();
+
+        expect(toastController.create).toHaveBeenCalledOnceWith({
+          message: 'No pudimos guardar el registro. Inténtalo de nuevo.',
+          color: 'danger',
+          duration: 3000,
+          position: 'bottom',
+        });
+        expect(toast.present).toHaveBeenCalledTimes(1);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(component.selectedMedicalType).toBe(MedicalRecordTypes.CHECKUP);
+        expect(component.medicalRecord).toEqual({
+          title: 'Control anual',
+          description: 'Todo bien',
+          date: '2026-12-21T10:30:00',
+        });
+        expect(component.uploadedImage).toBe('data:image/jpeg;base64,AAAA');
+        expect(component.isSubmitting).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+        expect(markedFields()).toEqual([]);
+
+        component.submitMedicalRecord();
+
+        expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(2);
+      });
+    }
+
+    it('should log, not throw, when the toast itself fails', async () => {
+      const consoleError = spyOn(console, 'error');
+      const toastFailure = new Error('toast failed');
+      toastController.create.and.rejectWith(toastFailure);
+      medicalRecordService.createMedicalRecord.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 500 })),
+      );
+      fillForm();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(consoleError).toHaveBeenCalledWith('Error showing the save error toast', toastFailure);
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    it('should not show a toast after a successful save', async () => {
+      fillForm();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(toastController.create).not.toHaveBeenCalled();
+    });
   });
 });
