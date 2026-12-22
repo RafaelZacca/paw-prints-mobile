@@ -406,6 +406,23 @@ describe('MedicalRecordCreationPage', () => {
       });
     }
 
+    it('should log, not throw, when the toast itself fails', async () => {
+      const consoleError = spyOn(console, 'error');
+      const toastFailure = new Error('toast failed');
+      toastController.create.and.rejectWith(toastFailure);
+      medicalRecordService.createMedicalRecord.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 500 })),
+      );
+      fillForm();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(consoleError).toHaveBeenCalledWith('Error showing the save error toast', toastFailure);
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
     it('should not show a toast after a successful save', async () => {
       fillForm();
 

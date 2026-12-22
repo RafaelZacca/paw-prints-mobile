@@ -170,7 +170,9 @@ export class MedicalRecordCreationPage {
       error: (err) => {
         console.error('Error creating medical record', err);
         this.isSubmitting = false;
-        void this.presentSaveErrorToast();
+        this.presentSaveErrorToast().catch((toastErr) =>
+          console.error('Error showing the save error toast', toastErr),
+        );
       },
     });
   }
