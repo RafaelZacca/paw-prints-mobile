@@ -18,6 +18,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
+import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
@@ -95,6 +96,7 @@ export class MedicalRecordCreationPage {
         allowEditing: false,
         resultType: CameraResultType.Base64,
         source: CameraSource.Prompt,
+        ...PHOTO_PROMPT_LABELS,
       });
 
       if (image.base64String) {

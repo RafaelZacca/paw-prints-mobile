@@ -18,6 +18,7 @@ import { Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
+import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { Capacitor } from '@capacitor/core';
 import { UserService } from '@services/user.service';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
@@ -127,6 +128,7 @@ export class PetCreationPage {
         allowEditing: false,
         resultType: CameraResultType.Base64,
         source: CameraSource.Prompt,
+        ...PHOTO_PROMPT_LABELS,
       });
 
       if (image.base64String) {
