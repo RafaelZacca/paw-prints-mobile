@@ -7,6 +7,7 @@ import { MedicalRecordService } from '@services/medical-record.service';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { MedicalRecord } from '@models/medical-record.model';
+import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 
 describe('MedicalRecordCreationPage', () => {
@@ -455,6 +456,41 @@ describe('MedicalRecordCreationPage', () => {
       await render();
 
       expect(toastController.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('type tiles', () => {
+    const tiles = () => Array.from(host().querySelectorAll<HTMLElement>('.type-button'));
+
+    it('should show the three type tiles with their labels and icons, in order', async () => {
+      await render();
+
+      const labels = tiles().map((tile) => tile.querySelector('span')?.textContent?.trim());
+      // [name] is bound as a property on ion-icon, so read the element property.
+      const icons = tiles().map((tile) => tile.querySelector<HTMLIonIconElement>('ion-icon')?.name);
+
+      expect(labels).toEqual(['Vacuna', 'Chequeo', 'Cirugía']);
+      expect(icons).toEqual(['medkit-outline', 'search-outline', 'bandage-outline']);
+      expect(labels).toEqual(MEDICAL_RECORD_TYPE_OPTIONS.map((option) => option.label));
+      expect(icons).toEqual(MEDICAL_RECORD_TYPE_OPTIONS.map((option) => option.icon));
+    });
+
+    it('should send the type code, not its label, for the tapped tile', async () => {
+      await render();
+
+      tiles()[2].click();
+      component.medicalRecord = {
+        title: 'Castración',
+        description: 'Sin complicaciones',
+        date: '2026-12-21T10:30:00',
+      };
+      await render();
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().type).toBe(MedicalRecordTypes.SURGERY);
+      expect(sentPayload().type as string).toBe('SURGERY');
     });
   });
 });

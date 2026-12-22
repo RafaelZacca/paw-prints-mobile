@@ -26,8 +26,9 @@ import {
 /**
  * Registers every Ionicon the app references by name: static `name="…"` attributes in templates,
  * plus the names bound from data (`getPetIcon()` in pet.utils.ts, including its `help-outline`
- * fallback, and the type/gender option lists in the creation pages). Called by the app bootstrap
- * (main.ts) and by the test bootstrap (test.ts), so components render the same icons in both.
+ * fallback, `MEDICAL_RECORD_TYPE_OPTIONS` in medical-record.utils.ts for the record-type icons, and
+ * the pet-creation option lists for type and gender). Called by the app bootstrap (main.ts) and by
+ * the test bootstrap (test.ts), so components render the same icons in both.
  */
 export function registerAppIcons(): void {
   addIcons({

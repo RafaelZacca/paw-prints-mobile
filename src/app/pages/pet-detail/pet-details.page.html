@@ -61,7 +61,7 @@
             <img [src]="record.imageBase64 || 'assets/images/default-medical-record.png'" alt="Medical record image" />
             <div class="medical-text">
               <h3>{{ record.title }}</h3>
-              <p class="sub">{{ record.type }}</p>
+              <p class="sub">{{ getMedicalRecordTypeLabel(record.type) }}</p>
               <p>{{ record.description }}</p>
             </div>
           </div>
