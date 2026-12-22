@@ -12,6 +12,6 @@ export interface Pet {
   birthDate: string;
   gender: PetGenders;
   location: string;
-  images: PetImage[];
+  images?: PetImage[];
   medicalRecords: MedicalRecord[];
 }

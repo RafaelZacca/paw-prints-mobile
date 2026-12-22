@@ -51,7 +51,7 @@ export class PetDetailsPage implements OnInit {
         console.log('Fetched pet details:', pet);
         this.pet = pet;
         this.mainImage =
-          pet.images.find((img) => img.isDefault)?.imageBase64 || '/assets/images/default-pet.png';
+          pet.images?.find((img) => img.isDefault)?.imageBase64 || '/assets/images/default-pet.png';
         console.log('Main image:', this.mainImage);
         this.petAge = this.calculateAge(pet.birthDate);
       },
