@@ -1,6 +1,5 @@
 import { Component, Input } from '@angular/core';
 import { IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel } from '@ionic/angular/standalone';
-import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-tabs',
@@ -11,10 +10,4 @@ import { Router } from '@angular/router';
 })
 export class TabsComponent {
   @Input() selectedTab: string = '';
-
-  constructor(private router: Router) {}
-
-  navigate(tab: string) {
-    this.router.navigateByUrl(`/${tab}`);
-  }
 }
