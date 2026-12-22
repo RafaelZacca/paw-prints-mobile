@@ -2,7 +2,6 @@ import { Component } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
-import { Preferences } from '@capacitor/preferences';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -28,14 +27,9 @@ export class ProfilePage {
         this.user = user;
       },
       error: (error) => {
+        // A 401 ends the session centrally (auth interceptor); other errors keep it.
         console.error('Failed to load profile', error);
-        this.logout();
       },
     });
-  }
-
-  async logout() {
-    await Preferences.remove({ key: 'access_token' });
-    window.location.href = '/login';
   }
 }

@@ -1,15 +1,27 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpContextToken, HttpErrorResponse } from '@angular/common/http';
+import { NavController, ToastController } from '@ionic/angular/standalone';
 import { environment } from '@environments/environment';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { firstValueFrom, timeout } from 'rxjs';
+import { LoaderService } from './loader.service';
 import { UserService } from './user.service';
 
 /** How long the start-up session check waits for the API before giving up. */
 export const SESSION_CHECK_TIMEOUT_MS = 10_000;
+
+/**
+ * Marks the start-up session check's request. restoreSession() handles that
+ * request's 401 itself, silently, so the auth interceptor must not also end
+ * the session for it.
+ */
+export const SESSION_CHECK = new HttpContextToken<boolean>(() => false);
+
+/** Shown on the login screen when the API ends a session while the app is in use. */
+export const SESSION_ENDED_MESSAGE = 'Tu sesión terminó. Inicia sesión de nuevo.';
 
 /**
  * `pawprints://callback`, with an optional trailing slash, query and
@@ -81,19 +93,23 @@ export class AuthService {
   readonly pageLocation: Pick<Location, 'replace'> = window.location;
 
   private userService = inject(UserService);
+  private navCtrl = inject(NavController);
+  private toastController = inject(ToastController);
+  private loaderService = inject(LoaderService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
+  /** The last token endSession() was asked to end, so it ends each session once. */
+  private endedSessionToken: string | null = null;
 
   /**
-   * Decides at start-up whether the stored session can open the app.
+   * Tells, without asking the API, whether the stored session is worth
+   * opening a signed-in screen for.
    *
    * - No token: false.
-   * - Token that isn't a JWT or has expired: removed without a request, false.
-   * - Otherwise `GET /users/me` decides: 200 gives true; 401 removes the
-   *   token and gives false. Any other failure (offline, server down, 5xx,
-   *   no answer within SESSION_CHECK_TIMEOUT_MS) doesn't prove the session
-   *   is bad, so the token is kept and the result is true.
+   * - Token that isn't a JWT or has expired: removed, false.
+   * - Otherwise true. The API still has the last word: a 401 to any later
+   *   request ends the session.
    */
-  async restoreSession(): Promise<boolean> {
+  async hasUsableSession(): Promise<boolean> {
     const { value: token } = await Preferences.get({ key: 'access_token' });
     if (!token) {
       return false;
@@ -106,8 +122,28 @@ export class AuthService {
       return false;
     }
 
+    return true;
+  }
+
+  /**
+   * Decides at start-up whether the stored session can open the app.
+   *
+   * - No usable token (see hasUsableSession): false, without a request.
+   * - Otherwise `GET /users/me` decides: 200 gives true; 401 removes the
+   *   token and gives false. Any other failure (offline, server down, 5xx,
+   *   no answer within SESSION_CHECK_TIMEOUT_MS) doesn't prove the session
+   *   is bad, so the token is kept and the result is true.
+   */
+  async restoreSession(): Promise<boolean> {
+    if (!(await this.hasUsableSession())) {
+      return false;
+    }
+
     try {
-      await firstValueFrom(this.userService.getProfile().pipe(timeout(SESSION_CHECK_TIMEOUT_MS)));
+      const context = new HttpContext().set(SESSION_CHECK, true);
+      await firstValueFrom(
+        this.userService.getProfile(context).pipe(timeout(SESSION_CHECK_TIMEOUT_MS)),
+      );
       return true;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 401) {
@@ -119,6 +155,60 @@ export class AuthService {
       console.warn('Could not verify the stored session; keeping it');
       return true;
     }
+  }
+
+  /**
+   * Ends the session the API rejected while the app is in use: removes the
+   * token, opens login as the only page (in place of the current history
+   * entry), hides the loader and says that the session has ended.
+   *
+   * Several requests can be rejected at once, so it acts once per token and
+   * only while that token is still the stored one: a late 401 for a session
+   * that already ended, or for a token replaced by a new sign-in, does nothing.
+   */
+  async endSession(rejectedToken: string): Promise<void> {
+    // Set before the first await, so calls made at the same time see it.
+    if (this.endedSessionToken === rejectedToken) {
+      return;
+    }
+    this.endedSessionToken = rejectedToken;
+
+    try {
+      const { value: storedToken } = await Preferences.get({ key: 'access_token' });
+      if (storedToken !== rejectedToken) {
+        return;
+      }
+      await this.clearSession();
+    } catch (error) {
+      console.error('Error removing the rejected session', error);
+      // The token may still be stored: let the next 401 try again.
+      this.endedSessionToken = null;
+      return;
+    }
+
+    // Never log the token itself.
+    console.warn('Ending the session: the API rejected the stored token');
+
+    try {
+      await this.navCtrl.navigateRoot('/login', { replaceUrl: true });
+    } catch (error) {
+      console.error('Error opening the login screen after the session ended', error);
+    }
+
+    this.loaderService.hide();
+    this.presentSessionEndedToast().catch((error) =>
+      console.error('Error showing the session ended toast', error),
+    );
+  }
+
+  private async presentSessionEndedToast(): Promise<void> {
+    const toast = await this.toastController.create({
+      message: SESSION_ENDED_MESSAGE,
+      duration: 3000,
+      position: 'bottom',
+      color: 'medium',
+    });
+    await toast.present();
   }
 
   private async clearSession(): Promise<void> {

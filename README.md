@@ -111,8 +111,10 @@ The app uses Google OAuth for login.
 - First time: User is redirected to Google Login
 - Once authenticated: Token is stored securely (`Capacitor Preferences`)
 - On start, a stored session is checked (expiry on the device, then `GET /users/me`): valid or unverifiable while offline opens the home tab; expired or rejected clears it and shows the login screen.
+- Signed-in screens need a stored session that hasn't expired; without one the login screen opens.
+- When the API answers 401 to any request, the session ends: the token is removed and the login screen opens with a short message.
 
-All authenticated API calls automatically inject the JWT using an **Auth Interceptor**.
+All authenticated API calls automatically inject the JWT using an **Auth Interceptor**, which also ends the session on a 401.
 
 ## ⚙️ Core Technologies Used
 

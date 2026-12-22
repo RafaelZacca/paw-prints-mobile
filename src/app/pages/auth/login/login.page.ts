@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { IonContent, IonButton, NavController } from '@ionic/angular/standalone';
+import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { AuthService } from '@services/auth.service';
 import { LoaderService } from '@services/loader.service';
 
@@ -14,10 +14,7 @@ export class LoginPage {
   constructor(
     private authService: AuthService,
     private loaderService: LoaderService,
-    private navCtrl: NavController,
-  ) {
-    this.checkLoggedIn();
-  }
+  ) {}
 
   async login() {
     this.loaderService.show();
@@ -29,16 +26,6 @@ export class LoginPage {
       console.error('Google login error:', error);
     } finally {
       this.loaderService.hide();
-    }
-  }
-
-  /**
-   * Opens the home tab when a stored session is still valid. Home becomes the
-   * root and replaces the login entry in history, so back never returns here.
-   */
-  async checkLoggedIn() {
-    if (await this.authService.restoreSession()) {
-      await this.navCtrl.navigateRoot('/tabs/home', { replaceUrl: true });
     }
   }
 }

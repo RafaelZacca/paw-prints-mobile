@@ -6,23 +6,40 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { Preferences } from '@capacitor/preferences';
+import { NavController, ToastController } from '@ionic/angular/standalone';
 import { environment } from '@environments/environment';
 
 import {
   AuthService,
+  SESSION_CHECK,
   SESSION_CHECK_TIMEOUT_MS,
+  SESSION_ENDED_MESSAGE,
   isTokenUsable,
   parseSignInCallback,
 } from './auth.service';
-
-/** An unsigned JWT-shaped token with the given payload. */
-const jwtWith = (payload: unknown): string => {
-  const encode = (value: unknown) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(payload)}.sig`;
-};
+import { LoaderService } from './loader.service';
+import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
+
+/** Ionic controllers the service uses to end a session, as spies. */
+const ionicSpies = () => {
+  const toast = jasmine.createSpyObj<HTMLIonToastElement>('toast', ['present']);
+  toast.present.and.resolveTo();
+  const navCtrl = jasmine.createSpyObj<NavController>('NavController', ['navigateRoot']);
+  navCtrl.navigateRoot.and.resolveTo(true);
+  const toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+  toastController.create.and.resolveTo(toast);
+  return {
+    toast,
+    navCtrl,
+    toastController,
+    providers: [
+      { provide: NavController, useValue: navCtrl },
+      { provide: ToastController, useValue: toastController },
+    ],
+  };
+};
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -34,7 +51,7 @@ describe('AuthService', () => {
   beforeEach(async () => {
     await Preferences.remove({ key: 'access_token' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...ionicSpies().providers],
     });
     service = TestBed.inject(AuthService);
     redirectTo = spyOn(service, 'redirectTo');
@@ -226,6 +243,56 @@ describe('parseSignInCallback', () => {
   });
 });
 
+describe('AuthService.hasUsableSession', () => {
+  let service: AuthService;
+  let httpTesting: HttpTestingController;
+
+  const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...ionicSpies().providers],
+    });
+    service = TestBed.inject(AuthService);
+    httpTesting = TestBed.inject(HttpTestingController);
+    spyOn(console, 'warn');
+  });
+
+  afterEach(async () => {
+    // No outcome asks the API.
+    httpTesting.verify();
+    await Preferences.remove({ key: 'access_token' });
+  });
+
+  it('should resolve false when no token is stored', async () => {
+    expect(await service.hasUsableSession()).toBeFalse();
+  });
+
+  it('should resolve true and keep a token that is a JWT and has not expired', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    expect(await service.hasUsableSession()).toBeTrue();
+    expect(await storedToken()).toBe(token);
+  });
+
+  for (const [kind, token] of [
+    ['an expired token', expiredJwt()],
+    ['a token that is not a JWT', 'not-a-jwt'],
+  ]) {
+    it(`should remove ${kind} and resolve false without logging it`, async () => {
+      await Preferences.set({ key: 'access_token', value: token });
+
+      expect(await service.hasUsableSession()).toBeFalse();
+      expect(await storedToken()).toBeNull();
+      expect(console.warn).toHaveBeenCalledOnceWith(
+        'Discarding a stored session that is expired or malformed',
+      );
+    });
+  }
+});
+
 describe('AuthService.restoreSession', () => {
   const usersMe = `${environment.apiUrl}/users/me`;
   const validToken = jwtWith({ sub: '1', exp: nowInSeconds() + 3600 });
@@ -240,7 +307,7 @@ describe('AuthService.restoreSession', () => {
   beforeEach(async () => {
     await Preferences.remove({ key: 'access_token' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...ionicSpies().providers],
     });
     service = TestBed.inject(AuthService);
     httpTesting = TestBed.inject(HttpTestingController);
@@ -271,6 +338,18 @@ describe('AuthService.restoreSession', () => {
 
     expect(await result).toBeTrue();
     expect(await storedToken()).toBe(validToken);
+  });
+
+  it('should mark its request so a 401 to it does not also end the session', async () => {
+    await Preferences.set({ key: 'access_token', value: validToken });
+
+    const result = service.restoreSession();
+    await settle();
+    const req = httpTesting.expectOne(usersMe);
+    expect(req.request.context.get(SESSION_CHECK)).toBeTrue();
+    req.flush({ id: 1 });
+
+    expect(await result).toBeTrue();
   });
 
   it('should drop an expired token without asking the API', async () => {
@@ -422,6 +501,190 @@ describe('AuthService.restoreSession', () => {
       });
     }
   });
+});
+
+describe('AuthService.endSession', () => {
+  let service: AuthService;
+  let spies: ReturnType<typeof ionicSpies>;
+  let hideLoader: jasmine.Spy;
+
+  const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    spies = ionicSpies();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...spies.providers],
+    });
+    service = TestBed.inject(AuthService);
+    hideLoader = spyOn(TestBed.inject(LoaderService), 'hide');
+    spyOn(console, 'warn');
+  });
+
+  afterEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+  });
+
+  it('should remove the token, open login as the only page, hide the loader and say so', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.endSession(token);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
+    expect(hideLoader).toHaveBeenCalled();
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith({
+      message: SESSION_ENDED_MESSAGE,
+      duration: 3000,
+      position: 'bottom',
+      color: 'medium',
+    });
+    expect(spies.toast.present).toHaveBeenCalledTimes(1);
+  });
+
+  it('should say that the session ended in the app voice', () => {
+    expect(SESSION_ENDED_MESSAGE).toBe('Tu sesión terminó. Inicia sesión de nuevo.');
+  });
+
+  it('should end the session once when several rejected requests report it at once', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await Promise.all([
+      service.endSession(token),
+      service.endSession(token),
+      service.endSession(token),
+    ]);
+
+    expect(console.warn).toHaveBeenCalledOnceWith(
+      'Ending the session: the API rejected the stored token',
+    );
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should ignore a late report for a session that already ended', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.endSession(token);
+    await service.endSession(token);
+
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should do nothing when no token is stored any more', async () => {
+    await service.endSession(usableJwt());
+
+    expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+    expect(hideLoader).not.toHaveBeenCalled();
+  });
+
+  it('should keep a newer session when an old token is reported', async () => {
+    const newToken = jwtWith({ sub: '1', exp: nowInSeconds() + 7200 });
+    await Preferences.set({ key: 'access_token', value: newToken });
+
+    await service.endSession(usableJwt());
+
+    expect(await storedToken()).toBe(newToken);
+    expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+  });
+
+  it('should end a later session too when the API rejects it', async () => {
+    const first = jwtWith({ sub: '1', exp: nowInSeconds() + 3600 });
+    const second = jwtWith({ sub: '1', exp: nowInSeconds() + 7200 });
+    await Preferences.set({ key: 'access_token', value: first });
+    await service.endSession(first);
+
+    await Preferences.set({ key: 'access_token', value: second });
+    await service.endSession(second);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(2);
+  });
+
+  it('should still end the session when the toast cannot be shown', async () => {
+    const error = spyOn(console, 'error');
+    spies.toastController.create.and.rejectWith(new Error('no toast'));
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.endSession(token);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith('Error showing the session ended toast', jasmine.any(Error));
+  });
+
+  it('should hide the loader and say so even when opening login fails', async () => {
+    const error = spyOn(console, 'error');
+    spies.navCtrl.navigateRoot.and.rejectWith(new Error('navigation failed'));
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.endSession(token);
+
+    expect(await storedToken()).toBeNull();
+    expect(hideLoader).toHaveBeenCalled();
+    expect(spies.toast.present).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      'Error opening the login screen after the session ended',
+      jasmine.any(Error),
+    );
+  });
+
+  for (const step of ['getItem', 'removeItem'] as const) {
+    it(`should let a later 401 end the session when ${step} fails the first time`, async () => {
+      const error = spyOn(console, 'error');
+      const token = usableJwt();
+      await Preferences.set({ key: 'access_token', value: token });
+      const storage = spyOn(Storage.prototype, step).and.throwError('storage unavailable');
+
+      await service.endSession(token);
+
+      expect(error).toHaveBeenCalledWith('Error removing the rejected session', jasmine.any(Error));
+      expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+
+      storage.and.callThrough();
+      await service.endSession(token);
+
+      expect(await storedToken()).toBeNull();
+      expect(spies.navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
+      expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  for (const toastFails of [false, true]) {
+    it(`should never log the token${toastFails ? ' when the toast fails' : ''}`, async () => {
+      const logSpies = [
+        spyOn(console, 'log'),
+        console.warn as jasmine.Spy,
+        spyOn(console, 'error'),
+      ];
+      if (toastFails) {
+        spies.toastController.create.and.rejectWith(new Error('no toast'));
+      }
+      const token = usableJwt();
+      await Preferences.set({ key: 'access_token', value: token });
+
+      await service.endSession(token);
+      await new Promise((resolve) => setTimeout(resolve));
+
+      for (const spy of logSpies) {
+        for (const args of spy.calls.allArgs()) {
+          for (const arg of args as unknown[]) {
+            expect(`${String(arg)} ${JSON.stringify(arg) ?? ''}`).not.toContain(token);
+          }
+        }
+      }
+    });
+  }
 });
 
 describe('isTokenUsable', () => {
