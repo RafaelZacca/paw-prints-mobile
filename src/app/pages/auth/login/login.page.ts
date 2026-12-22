@@ -1,8 +1,6 @@
 import { Component } from '@angular/core';
-import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { IonContent, IonButton, NavController } from '@ionic/angular/standalone';
 import { AuthService } from '@services/auth.service';
-import { Router } from '@angular/router';
-import { Preferences } from '@capacitor/preferences';
 import { LoaderService } from '@services/loader.service';
 
 @Component({
@@ -16,7 +14,7 @@ export class LoginPage {
   constructor(
     private authService: AuthService,
     private loaderService: LoaderService,
-    private router: Router,
+    private navCtrl: NavController,
   ) {
     this.checkLoggedIn();
   }
@@ -34,12 +32,13 @@ export class LoginPage {
     }
   }
 
+  /**
+   * Opens the home tab when a stored session is still valid. Home becomes the
+   * root and replaces the login entry in history, so back never returns here.
+   */
   async checkLoggedIn() {
-    const tokenResult = await Preferences.get({ key: 'access_token' });
-    const token = tokenResult.value;
-
-    if (token) {
-      this.router.navigateByUrl('/home');
+    if (await this.authService.restoreSession()) {
+      await this.navCtrl.navigateRoot('/tabs/home', { replaceUrl: true });
     }
   }
 }

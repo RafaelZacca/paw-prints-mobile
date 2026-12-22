@@ -1,9 +1,15 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { environment } from '@environments/environment';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { firstValueFrom, timeout } from 'rxjs';
+import { UserService } from './user.service';
+
+/** How long the start-up session check waits for the API before giving up. */
+export const SESSION_CHECK_TIMEOUT_MS = 10_000;
 
 /**
  * `pawprints://callback`, with an optional trailing slash, query and
@@ -36,6 +42,34 @@ export function parseSignInCallback(url: string): { token: string | null } | nul
   return { token: token || null };
 }
 
+/**
+ * Tells whether a stored token is still worth sending to the API: it must be
+ * a JWT (three dot-separated parts) whose payload is base64url-encoded JSON,
+ * and its `exp`, when present, must be in the future. A token without `exp`
+ * is left for the API to judge. The signature isn't checked here; only the
+ * API can do that. Nothing here throws.
+ */
+export function isTokenUsable(token: string, now: number = Date.now()): boolean {
+  const parts = typeof token === 'string' ? token.split('.') : [];
+  if (parts.length !== 3 || !parts[1]) {
+    return false;
+  }
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload: unknown = JSON.parse(atob(padded));
+    if (typeof payload !== 'object' || payload === null) {
+      return false;
+    }
+
+    const { exp } = payload as { exp?: unknown };
+    return typeof exp !== 'number' || exp * 1000 > now;
+  } catch {
+    return false;
+  }
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -43,8 +77,53 @@ export class AuthService {
   /** Capacitor plugin proxies, held as fields so specs can substitute them. */
   readonly app: Pick<typeof App, 'addListener'> = App;
   readonly browser: Pick<typeof Browser, 'close'> = Browser;
+  /** The page's location, held as a field so specs can substitute it. */
+  readonly pageLocation: Pick<Location, 'replace'> = window.location;
 
+  private userService = inject(UserService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
+
+  /**
+   * Decides at start-up whether the stored session can open the app.
+   *
+   * - No token: false.
+   * - Token that isn't a JWT or has expired: removed without a request, false.
+   * - Otherwise `GET /users/me` decides: 200 gives true; 401 removes the
+   *   token and gives false. Any other failure (offline, server down, 5xx,
+   *   no answer within SESSION_CHECK_TIMEOUT_MS) doesn't prove the session
+   *   is bad, so the token is kept and the result is true.
+   */
+  async restoreSession(): Promise<boolean> {
+    const { value: token } = await Preferences.get({ key: 'access_token' });
+    if (!token) {
+      return false;
+    }
+
+    if (!isTokenUsable(token)) {
+      // Never log the token itself.
+      console.warn('Discarding a stored session that is expired or malformed');
+      await this.clearSession();
+      return false;
+    }
+
+    try {
+      await firstValueFrom(this.userService.getProfile().pipe(timeout(SESSION_CHECK_TIMEOUT_MS)));
+      return true;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        console.warn('Discarding a stored session the API rejected');
+        await this.clearSession();
+        return false;
+      }
+
+      console.warn('Could not verify the stored session; keeping it');
+      return true;
+    }
+  }
+
+  private async clearSession(): Promise<void> {
+    await Preferences.remove({ key: 'access_token' });
+  }
 
   /**
    * Starts handling sign-in deep links for the lifetime of the app. Called
@@ -85,10 +164,12 @@ export class AuthService {
 
   /**
    * Full page load so every page and service starts over with the new
-   * session. The path is absolute, so it works from any route.
+   * session. The path is absolute, so it works from any route. The load
+   * replaces the current history entry (the login page) instead of adding
+   * one, so back from the new page never returns to it.
    */
   redirectTo(path: string): void {
-    window.location.assign(path);
+    this.pageLocation.replace(path);
   }
 
   async loginWithGoogle() {

@@ -1,7 +1,28 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Preferences } from '@capacitor/preferences';
+import { environment } from '@environments/environment';
 
-import { AuthService, parseSignInCallback } from './auth.service';
+import {
+  AuthService,
+  SESSION_CHECK_TIMEOUT_MS,
+  isTokenUsable,
+  parseSignInCallback,
+} from './auth.service';
+
+/** An unsigned JWT-shaped token with the given payload. */
+const jwtWith = (payload: unknown): string => {
+  const encode = (value: unknown) =>
+    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(payload)}.sig`;
+};
+
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -12,7 +33,9 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     await Preferences.remove({ key: 'access_token' });
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     service = TestBed.inject(AuthService);
     redirectTo = spyOn(service, 'redirectTo');
     closeBrowser = jasmine.createSpy('close').and.resolveTo();
@@ -128,6 +151,16 @@ describe('AuthService', () => {
     expect(closeBrowser).not.toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
   });
+
+  it('should replace the login entry in history when it opens home after sign-in', async () => {
+    const replace = jasmine.createSpy('replace');
+    (service as { pageLocation: unknown }).pageLocation = { replace };
+    redirectTo.and.callThrough();
+
+    await service.handleDeepLink('pawprints://callback?token=fresh-jwt');
+
+    expect(replace).toHaveBeenCalledOnceWith('/tabs/home');
+  });
 });
 
 describe('parseSignInCallback', () => {
@@ -190,5 +223,254 @@ describe('parseSignInCallback', () => {
     expect(parseSignInCallback('pawprints://callback?token=abc')).toEqual({ token: 'abc' });
     expect(parseSignInCallback('pawprints://callbackevil?token=abc')).toBeNull();
     expect(url).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.restoreSession', () => {
+  const usersMe = `${environment.apiUrl}/users/me`;
+  const validToken = jwtWith({ sub: '1', exp: nowInSeconds() + 3600 });
+
+  let service: AuthService;
+  let httpTesting: HttpTestingController;
+
+  const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+  /** Lets restoreSession read storage and send its request. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(AuthService);
+    httpTesting = TestBed.inject(HttpTestingController);
+    spyOn(console, 'warn');
+  });
+
+  afterEach(async () => {
+    httpTesting.verify();
+    await Preferences.remove({ key: 'access_token' });
+  });
+
+  it('should resolve false without a request when no token is stored', async () => {
+    const result = await service.restoreSession();
+    await settle();
+
+    expect(result).toBeFalse();
+    httpTesting.expectNone(usersMe);
+  });
+
+  it('should resolve true and keep the token when the API accepts it', async () => {
+    await Preferences.set({ key: 'access_token', value: validToken });
+
+    const result = service.restoreSession();
+    await settle();
+    const req = httpTesting.expectOne(usersMe);
+    expect(req.request.method).toBe('GET');
+    req.flush({ id: 1, email: 'owner@example.test' });
+
+    expect(await result).toBeTrue();
+    expect(await storedToken()).toBe(validToken);
+  });
+
+  it('should drop an expired token without asking the API', async () => {
+    await Preferences.set({
+      key: 'access_token',
+      value: jwtWith({ sub: '1', exp: nowInSeconds() - 60 }),
+    });
+
+    const result = await service.restoreSession();
+    await settle();
+
+    expect(result).toBeFalse();
+    expect(await storedToken()).toBeNull();
+    httpTesting.expectNone(usersMe);
+  });
+
+  it('should drop a malformed token without asking the API', async () => {
+    await Preferences.set({ key: 'access_token', value: 'not-a-jwt' });
+
+    const result = await service.restoreSession();
+    await settle();
+
+    expect(result).toBeFalse();
+    expect(await storedToken()).toBeNull();
+    httpTesting.expectNone(usersMe);
+  });
+
+  it('should drop the token when the API rejects it with 401', async () => {
+    await Preferences.set({ key: 'access_token', value: validToken });
+
+    const result = service.restoreSession();
+    await settle();
+    httpTesting
+      .expectOne(usersMe)
+      .flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(await result).toBeFalse();
+    expect(await storedToken()).toBeNull();
+  });
+
+  it('should keep the token and resolve true when the API cannot be reached', async () => {
+    await Preferences.set({ key: 'access_token', value: validToken });
+
+    const result = service.restoreSession();
+    await settle();
+    httpTesting.expectOne(usersMe).error(new ProgressEvent('error'));
+
+    expect(await result).toBeTrue();
+    expect(await storedToken()).toBe(validToken);
+  });
+
+  it('should keep the token and resolve true on a server error', async () => {
+    await Preferences.set({ key: 'access_token', value: validToken });
+
+    const result = service.restoreSession();
+    await settle();
+    httpTesting
+      .expectOne(usersMe)
+      .flush({ message: 'Oops' }, { status: 500, statusText: 'Internal Server Error' });
+
+    expect(await result).toBeTrue();
+    expect(await storedToken()).toBe(validToken);
+  });
+
+  it('should give up after the timeout, keep the token and cancel the request', fakeAsync(() => {
+    localStorage.setItem('CapacitorStorage.access_token', validToken);
+    let result: boolean | undefined;
+
+    service.restoreSession().then((value) => (result = value));
+    flushMicrotasks();
+    const req = httpTesting.expectOne(usersMe);
+
+    tick(SESSION_CHECK_TIMEOUT_MS - 1);
+    flushMicrotasks();
+    expect(result).toBeUndefined();
+
+    tick(1);
+    flushMicrotasks();
+    expect(result).toBeTrue();
+    expect(req.cancelled).toBeTrue();
+    expect(localStorage.getItem('CapacitorStorage.access_token')).toBe(validToken);
+  }));
+
+  describe('logging', () => {
+    const expired = jwtWith({ sub: '1', exp: nowInSeconds() - 60 });
+    const outcomes: {
+      when: string;
+      token: string;
+      respond?: (req: TestRequest) => void;
+    }[] = [
+      { when: 'the token is expired', token: expired },
+      { when: 'the token is malformed', token: 'not-a-jwt-but-secret' },
+      { when: 'the API accepts it', token: validToken, respond: (req) => req.flush({ id: 1 }) },
+      {
+        when: 'the API rejects it with 401',
+        token: validToken,
+        respond: (req) =>
+          req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' }),
+      },
+      {
+        when: 'the API cannot be reached',
+        token: validToken,
+        respond: (req) => req.error(new ProgressEvent('error')),
+      },
+      {
+        when: 'the API fails with 500',
+        token: validToken,
+        respond: (req) =>
+          req.flush({ message: 'Oops' }, { status: 500, statusText: 'Internal Server Error' }),
+      },
+    ];
+
+    /** Every argument passed to console.log, console.warn or console.error, as text. */
+    const loggedText = (spies: jasmine.Spy[]): string[] => {
+      const texts: string[] = [];
+      for (const spy of spies) {
+        for (const args of spy.calls.allArgs()) {
+          for (const arg of args as unknown[]) {
+            texts.push(typeof arg === 'string' ? arg : `${safeStringify(arg)} ${String(arg)}`);
+          }
+        }
+      }
+      return texts;
+    };
+
+    const safeStringify = (value: unknown): string => {
+      try {
+        return JSON.stringify(value) ?? '';
+      } catch {
+        return '';
+      }
+    };
+
+    for (const { when, token, respond } of outcomes) {
+      it(`should never log the token when ${when}`, async () => {
+        const spies = [spyOn(console, 'log'), console.warn as jasmine.Spy, spyOn(console, 'error')];
+        await Preferences.set({ key: 'access_token', value: token });
+
+        const result = service.restoreSession();
+        await settle();
+        if (respond) {
+          respond(httpTesting.expectOne(usersMe));
+        }
+        await result;
+
+        for (const text of loggedText(spies)) {
+          expect(text).not.toContain(token);
+        }
+      });
+    }
+  });
+});
+
+describe('isTokenUsable', () => {
+  const now = Date.UTC(2026, 0, 1);
+  const nowSeconds = now / 1000;
+
+  it('should accept a token whose exp is in the future', () => {
+    expect(isTokenUsable(jwtWith({ exp: nowSeconds + 1 }), now)).toBeTrue();
+  });
+
+  it('should reject a token whose exp has passed or is now', () => {
+    expect(isTokenUsable(jwtWith({ exp: nowSeconds - 1 }), now)).toBeFalse();
+    expect(isTokenUsable(jwtWith({ exp: nowSeconds }), now)).toBeFalse();
+  });
+
+  it('should leave a token without a numeric exp to the API', () => {
+    expect(isTokenUsable(jwtWith({ sub: '1' }), now)).toBeTrue();
+    expect(isTokenUsable(jwtWith({ exp: 'soon' }), now)).toBeTrue();
+  });
+
+  it('should decode base64url payloads', () => {
+    const token = jwtWith({ note: '???>>>~~~', exp: nowSeconds + 60 });
+
+    // The payload uses the URL-safe alphabet and has no padding.
+    expect(token.split('.')[1]).toMatch(/[-_]/);
+    expect(isTokenUsable(token, now)).toBeTrue();
+  });
+
+  it('should reject tokens that are not JWTs', () => {
+    const rejected = [
+      'not-a-jwt',
+      '',
+      'a.b',
+      'a.b.c.d',
+      'header..sig',
+      'header.%%%.sig',
+      `header.${btoa('not json')}.sig`,
+      `header.${btoa('42')}.sig`,
+      `header.${btoa('null')}.sig`,
+    ];
+
+    for (const token of rejected) {
+      expect(isTokenUsable(token, now)).withContext(token).toBeFalse();
+    }
+    expect(isTokenUsable(undefined as unknown as string, now)).toBeFalse();
+  });
+
+  it('should use the current time by default', () => {
+    expect(isTokenUsable(jwtWith({ exp: nowInSeconds() + 60 }))).toBeTrue();
+    expect(isTokenUsable(jwtWith({ exp: nowInSeconds() - 60 }))).toBeFalse();
   });
 });

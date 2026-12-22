@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
+import { NavController } from '@ionic/angular/standalone';
 import { Preferences } from '@capacitor/preferences';
 
 @Component({
@@ -10,7 +11,7 @@ import { Preferences } from '@capacitor/preferences';
 export class CallbackPage implements OnInit {
   constructor(
     private route: ActivatedRoute,
-    private router: Router,
+    private navCtrl: NavController,
   ) {}
 
   async ngOnInit() {
@@ -20,11 +21,12 @@ export class CallbackPage implements OnInit {
       if (token) {
         await Preferences.set({ key: 'access_token', value: token });
 
-        // Redirect to Home
-        this.router.navigateByUrl('/tabs/home');
+        // Home becomes the root and replaces the callback entry in history,
+        // so back from home never returns to the callback.
+        this.navCtrl.navigateRoot('/tabs/home', { replaceUrl: true });
       } else {
         console.error('No token found in callback');
-        this.router.navigateByUrl('/login');
+        this.navCtrl.navigateRoot('/login', { replaceUrl: true });
       }
     });
   }
