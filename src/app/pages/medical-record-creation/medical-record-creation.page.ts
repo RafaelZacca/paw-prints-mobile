@@ -17,6 +17,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
+import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
@@ -54,11 +55,7 @@ export class MedicalRecordCreationPage {
     description: '',
     date: '',
   };
-  medicalRecordTypes = [
-    { label: 'Vacuna', value: MedicalRecordTypes.VACCINE, icon: 'medkit-outline' },
-    { label: 'Chequeo', value: MedicalRecordTypes.CHECKUP, icon: 'search-outline' },
-    { label: 'Cirugía', value: MedicalRecordTypes.SURGERY, icon: 'bandage-outline' },
-  ];
+  medicalRecordTypes = MEDICAL_RECORD_TYPE_OPTIONS;
 
   selectedMedicalType: MedicalRecordTypes | null = null;
 
