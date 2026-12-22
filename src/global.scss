@@ -40,3 +40,19 @@ ion-tabs .tabs-inner {
     position: static !important;
     height: 100% !important;
 }
+
+/* Show button labels exactly as written: Material (md) mode uppercases them by default. */
+ion-button,
+ion-back-button,
+ion-segment-button,
+ion-item-option {
+    text-transform: none;
+}
+
+ion-toast::part(button) {
+    text-transform: none;
+}
+
+ion-alert.md .alert-button {
+    text-transform: none;
+}
