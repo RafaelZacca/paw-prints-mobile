@@ -62,4 +62,16 @@ describe('guestGuard', () => {
     expect(authService.restoreSession).toHaveBeenCalledTimes(1);
     expect(navCtrl.setDirection).not.toHaveBeenCalled();
   });
+
+  it('should let login render when the stored session cannot be read', async () => {
+    const error = spyOn(console, 'error');
+    authService.restoreSession.and.rejectWith(new Error('storage unavailable'));
+
+    expect(await runGuard()).toBeTrue();
+    expect(navCtrl.setDirection).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledOnceWith(
+      'Could not read the stored session; showing login',
+      jasmine.any(Error),
+    );
+  });
 });

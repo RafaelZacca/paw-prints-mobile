@@ -90,6 +90,40 @@ describe('authGuard', () => {
     expect(navCtrl.setDirection).toHaveBeenCalledOnceWith('root', false);
   });
 
+  describe('when the stored session cannot be read', () => {
+    let error: jasmine.Spy;
+    const token = usableJwt();
+
+    beforeEach(() => {
+      error = spyOn(console, 'error');
+      localStorage.setItem(storageKey, token);
+      spyOn(Storage.prototype, 'getItem').and.throwError('storage unavailable');
+    });
+
+    it('should treat the user as signed out and open login as the root of the stack', async () => {
+      expectRedirectToLogin(await runGuard());
+      expect(navCtrl.setDirection).toHaveBeenCalledOnceWith('root', false);
+      expect(error).toHaveBeenCalledOnceWith(
+        'Could not read the stored session; opening login',
+        jasmine.any(Error),
+      );
+    });
+
+    it('should never log the token', async () => {
+      const spies = [spyOn(console, 'log'), console.warn as jasmine.Spy, error];
+
+      await runGuard();
+
+      for (const spy of spies) {
+        for (const args of spy.calls.allArgs()) {
+          for (const arg of args as unknown[]) {
+            expect(`${String(arg)} ${JSON.stringify(arg) ?? ''}`).not.toContain(token);
+          }
+        }
+      }
+    });
+  });
+
   it('should let a usable session through and keep its token', async () => {
     const token = usableJwt();
     localStorage.setItem(storageKey, token);
