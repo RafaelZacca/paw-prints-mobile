@@ -71,7 +71,8 @@
       <input type="file" accept="image/*" #fileInput (change)="handleFileInput($event)" style="display: none" />
 
       <!-- Buttons -->
-      <ion-button class="add-medical-record-button" expand="block" fill="outline" (click)="submitMedicalRecord()">
+      <ion-button class="add-medical-record-button" expand="block" fill="outline" [disabled]="isSubmitting"
+        (click)="submitMedicalRecord()">
         ¡Terminamos!
       </ion-button>
     </div>

@@ -67,6 +67,8 @@ export class MedicalRecordCreationPage {
   typeTouched = false;
   // Set when the date picker is closed (with or without a date) or after a submit tap.
   dateTouched = false;
+  // True while a save is in flight (and while navigating away after a successful one).
+  isSubmitting = false;
 
   constructor(
     private location: Location,
@@ -138,12 +140,19 @@ export class MedicalRecordCreationPage {
   }
 
   submitMedicalRecord() {
+    // Checked here, not only through [disabled]: two taps in the same frame both reach this
+    // handler before change detection re-renders the button.
+    if (this.isSubmitting) {
+      return;
+    }
+
     const type = this.selectedMedicalType;
     if (!this.isFormValid || type === null) {
       this.markRequiredFieldsAsTouched();
       return;
     }
 
+    this.isSubmitting = true;
     const medicalRecordPayload: CreateMedicalRecordDto = {
       ...this.medicalRecord,
       type,
@@ -158,6 +167,7 @@ export class MedicalRecordCreationPage {
       },
       error: (err) => {
         console.error('Error creating medical record', err);
+        this.isSubmitting = false;
       },
     });
   }

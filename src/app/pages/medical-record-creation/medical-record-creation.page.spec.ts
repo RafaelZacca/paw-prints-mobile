@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
+import { MedicalRecord } from '@models/medical-record.model';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 
 describe('MedicalRecordCreationPage', () => {
@@ -304,6 +305,55 @@ describe('MedicalRecordCreationPage', () => {
       expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
       expect(sentPayload().imageBase64).toBe('');
       expect(markedFields()).toEqual([]);
+    });
+  });
+
+  describe('while saving', () => {
+    it('should send one request for rapid taps and keep the button disabled only while it is in flight', async () => {
+      const response = new Subject<MedicalRecord>();
+      medicalRecordService.createMedicalRecord.and.returnValue(response);
+      spyOn(console, 'error');
+      fillForm();
+      await render();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+
+      response.error(new Error('boom'));
+      await render();
+
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    it('should stay disabled after a successful save while navigating away', async () => {
+      const response = new Subject<MedicalRecord>();
+      medicalRecordService.createMedicalRecord.and.returnValue(response);
+      fillForm();
+
+      component.submitMedicalRecord();
+      component.submitMedicalRecord();
+      response.next({
+        id: 1,
+        petId: 7,
+        title: 'Control anual',
+        type: MedicalRecordTypes.CHECKUP,
+        description: 'Todo bien',
+        date: '2026-12-21T10:30:00',
+      });
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
     });
   });
 });
