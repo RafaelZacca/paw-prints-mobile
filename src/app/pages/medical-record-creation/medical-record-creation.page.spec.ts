@@ -37,6 +37,26 @@ describe('MedicalRecordCreationPage', () => {
   const markedFields = () =>
     (['type', 'title', 'description', 'date'] as const).filter((field) => fieldError(field));
 
+  // Blurs the native field inside an ion-input/ion-textarea, so Ionic emits the real `ionBlur`
+  // that its value accessor turns into "touched".
+  const blurField = async (tag: 'ion-input' | 'ion-textarea') => {
+    const el = host().querySelector(tag) as HTMLElement;
+    let native = el.querySelector<HTMLElement>('input, textarea');
+    for (let i = 0; !native && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      native = el.querySelector<HTMLElement>('input, textarea');
+    }
+    if (!native) {
+      fail(`${tag} never rendered its native field`);
+      return;
+    }
+    const ionBlur = jasmine.createSpy('ionBlur');
+    el.addEventListener('ionBlur', ionBlur, { once: true });
+    native.dispatchEvent(new FocusEvent('focus'));
+    native.dispatchEvent(new FocusEvent('blur'));
+    expect(ionBlur).withContext(`${tag} emitted ionBlur`).toHaveBeenCalled();
+  };
+
   const render = async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -242,14 +262,19 @@ describe('MedicalRecordCreationPage', () => {
       component.medicalRecord.title = '  ';
       component.medicalRecord.description = '';
       await render();
-      component.titleModel.control.markAsTouched();
+      expect(component.titleModel.touched).toBeFalse();
+
+      await blurField('ion-input');
       await render();
 
+      expect(component.titleModel.touched).toBeTrue();
       expect(component.titleModel.hasError('notBlank')).toBeTrue();
       expect(markedFields()).toEqual(['title']);
 
-      component.descriptionModel.control.markAsTouched();
+      expect(component.descriptionModel.touched).toBeFalse();
+      await blurField('ion-textarea');
       await render();
+      expect(component.descriptionModel.touched).toBeTrue();
       expect(component.descriptionModel.hasError('notBlank')).toBeTrue();
       expect(markedFields()).toEqual(['title', 'description']);
 
