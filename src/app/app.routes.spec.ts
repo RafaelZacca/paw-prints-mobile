@@ -6,6 +6,8 @@ import { provideIonicAngular } from '@ionic/angular/standalone';
 
 import { routes } from './app.routes';
 import { authGuard } from '@guards/auth.guard';
+import { guestGuard } from '@guards/guest.guard';
+import { environment } from '@environments/environment';
 import { expiredJwt, usableJwt } from './core/testing/jwt';
 
 describe('app routes', () => {
@@ -90,6 +92,41 @@ describe('app routes', () => {
       expect(router.url).toBe(url);
     });
   }
+
+  for (const url of ['/', '/login']) {
+    it(`should open the home tab instead of login at ${url} when the session is valid`, async () => {
+      localStorage.setItem(storageKey, usableJwt());
+
+      const navigation = router.navigateByUrl(url);
+      // Let the guard read storage and send the session check.
+      await new Promise((resolve) => setTimeout(resolve));
+      httpTesting.expectOne(`${environment.apiUrl}/users/me`).flush({ id: 1 });
+      await navigation;
+
+      expect(router.url).toBe('/tabs/home');
+    });
+  }
+
+  it('should keep login when the API rejects the stored session', async () => {
+    spyOn(console, 'warn');
+    localStorage.setItem(storageKey, usableJwt());
+
+    const navigation = router.navigateByUrl('/login');
+    await new Promise((resolve) => setTimeout(resolve));
+    httpTesting
+      .expectOne(`${environment.apiUrl}/users/me`)
+      .flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    await navigation;
+
+    expect(router.url).toBe('/login');
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  });
+
+  it('should check the session before login renders', () => {
+    const login = routes.find((route) => route.path === 'login');
+
+    expect(login?.canActivate).toEqual([guestGuard]);
+  });
 
   it('should guard every signed-in route', () => {
     for (const path of [

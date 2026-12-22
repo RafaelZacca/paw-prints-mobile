@@ -1,7 +1,9 @@
 import { Routes } from '@angular/router';
 import { authGuard } from '@guards/auth.guard';
+import { guestGuard } from '@guards/guest.guard';
 
-// Signed-in screens (tabs, pet details, pet creation, medical record creation) use authGuard.
+// Signed-in screens (tabs, pet details, pet creation, medical record creation) use authGuard;
+// login uses guestGuard, which opens home instead when the stored session is valid.
 export const routes: Routes = [
   {
     path: '',
@@ -10,6 +12,7 @@ export const routes: Routes = [
   },
   {
     path: 'login',
+    canActivate: [guestGuard],
     loadComponent: () => import('./pages/auth/login/login.page').then((m) => m.LoginPage),
   },
   {
