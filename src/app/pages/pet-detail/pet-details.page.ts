@@ -7,6 +7,7 @@ import { PetImage } from '@models/pet-image.model';
 import { PetService } from '@services/pet.service';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
+import { getMedicalRecordTypeLabel } from '@shared/utils/medical-record.utils';
 
 @Component({
   selector: 'app-pet-details',
@@ -78,6 +79,10 @@ export class PetDetailsPage implements OnInit {
 
   getPetIcon(type: PetTypes) {
     return getPetIcon(type);
+  }
+
+  getMedicalRecordTypeLabel(type: string | null | undefined) {
+    return getMedicalRecordTypeLabel(type);
   }
 
   addNewMedicalRecord() {
