@@ -14,13 +14,7 @@ import {
   isTokenUsable,
   parseSignInCallback,
 } from './auth.service';
-
-/** An unsigned JWT-shaped token with the given payload. */
-const jwtWith = (payload: unknown): string => {
-  const encode = (value: unknown) =>
-    btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(payload)}.sig`;
-};
+import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -224,6 +218,56 @@ describe('parseSignInCallback', () => {
     expect(parseSignInCallback('pawprints://callbackevil?token=abc')).toBeNull();
     expect(url).not.toHaveBeenCalled();
   });
+});
+
+describe('AuthService.hasUsableSession', () => {
+  let service: AuthService;
+  let httpTesting: HttpTestingController;
+
+  const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(AuthService);
+    httpTesting = TestBed.inject(HttpTestingController);
+    spyOn(console, 'warn');
+  });
+
+  afterEach(async () => {
+    // No outcome asks the API.
+    httpTesting.verify();
+    await Preferences.remove({ key: 'access_token' });
+  });
+
+  it('should resolve false when no token is stored', async () => {
+    expect(await service.hasUsableSession()).toBeFalse();
+  });
+
+  it('should resolve true and keep a token that is a JWT and has not expired', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    expect(await service.hasUsableSession()).toBeTrue();
+    expect(await storedToken()).toBe(token);
+  });
+
+  for (const [kind, token] of [
+    ['an expired token', expiredJwt()],
+    ['a token that is not a JWT', 'not-a-jwt'],
+  ]) {
+    it(`should remove ${kind} and resolve false without logging it`, async () => {
+      await Preferences.set({ key: 'access_token', value: token });
+
+      expect(await service.hasUsableSession()).toBeFalse();
+      expect(await storedToken()).toBeNull();
+      expect(console.warn).toHaveBeenCalledOnceWith(
+        'Discarding a stored session that is expired or malformed',
+      );
+    });
+  }
 });
 
 describe('AuthService.restoreSession', () => {

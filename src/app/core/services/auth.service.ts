@@ -84,16 +84,15 @@ export class AuthService {
   private deepLinkListener?: Promise<PluginListenerHandle>;
 
   /**
-   * Decides at start-up whether the stored session can open the app.
+   * Tells, without asking the API, whether the stored session is worth
+   * opening a signed-in screen for.
    *
    * - No token: false.
-   * - Token that isn't a JWT or has expired: removed without a request, false.
-   * - Otherwise `GET /users/me` decides: 200 gives true; 401 removes the
-   *   token and gives false. Any other failure (offline, server down, 5xx,
-   *   no answer within SESSION_CHECK_TIMEOUT_MS) doesn't prove the session
-   *   is bad, so the token is kept and the result is true.
+   * - Token that isn't a JWT or has expired: removed, false.
+   * - Otherwise true. The API still has the last word: a 401 to any later
+   *   request ends the session.
    */
-  async restoreSession(): Promise<boolean> {
+  async hasUsableSession(): Promise<boolean> {
     const { value: token } = await Preferences.get({ key: 'access_token' });
     if (!token) {
       return false;
@@ -103,6 +102,23 @@ export class AuthService {
       // Never log the token itself.
       console.warn('Discarding a stored session that is expired or malformed');
       await this.clearSession();
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
+   * Decides at start-up whether the stored session can open the app.
+   *
+   * - No usable token (see hasUsableSession): false, without a request.
+   * - Otherwise `GET /users/me` decides: 200 gives true; 401 removes the
+   *   token and gives false. Any other failure (offline, server down, 5xx,
+   *   no answer within SESSION_CHECK_TIMEOUT_MS) doesn't prove the session
+   *   is bad, so the token is kept and the result is true.
+   */
+  async restoreSession(): Promise<boolean> {
+    if (!(await this.hasUsableSession())) {
       return false;
     }
 

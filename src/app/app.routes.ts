@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
+import { authGuard } from '@guards/auth.guard';
 
+// Signed-in screens (tabs, pet details, pet creation, medical record creation) use authGuard.
 export const routes: Routes = [
   {
     path: '',
@@ -16,20 +18,24 @@ export const routes: Routes = [
   },
   {
     path: 'tabs',
+    canActivate: [authGuard],
     loadChildren: () => import('./shared/components/tabs/tab.routes').then((m) => m.routes),
   },
   {
     path: 'pet-details/:id',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/pet-detail/pet-details.page').then((m) => m.PetDetailsPage),
   },
   {
     path: 'pet-creation',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/pet-creation/pet-creation.page').then((m) => m.PetCreationPage),
   },
   {
     path: 'pet-details/:id/medical-record-creation',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./pages/medical-record-creation/medical-record-creation.page').then(
         (m) => m.MedicalRecordCreationPage,
