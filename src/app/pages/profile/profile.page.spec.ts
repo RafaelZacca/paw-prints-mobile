@@ -8,10 +8,11 @@ import { UserService } from '@services/user.service';
 import { ProfilePage } from './profile.page';
 
 describe('ProfilePage', () => {
+  const storageKey = 'CapacitorStorage.access_token';
+
   let component: ProfilePage;
   let fixture: ComponentFixture<ProfilePage>;
   let userService: jasmine.SpyObj<UserService>;
-  let logoutSpy: jasmine.Spy;
 
   const user: User = {
     id: '1',
@@ -24,8 +25,6 @@ describe('ProfilePage', () => {
   beforeEach(() => {
     userService = jasmine.createSpyObj<UserService>('UserService', ['getProfile']);
     userService.getProfile.and.returnValue(of(user));
-    // The real logout() sets window.location.href, which would reload the Karma page.
-    logoutSpy = spyOn(ProfilePage.prototype, 'logout').and.resolveTo();
 
     TestBed.configureTestingModule({
       imports: [ProfilePage],
@@ -36,28 +35,36 @@ describe('ProfilePage', () => {
     component = fixture.componentInstance;
   });
 
+  afterEach(() => {
+    localStorage.removeItem(storageKey);
+  });
+
   it('should create', () => {
     fixture.detectChanges();
 
     expect(component).toBeTruthy();
   });
 
-  it('should log out when the profile request fails with 401', () => {
-    spyOn(console, 'error');
-    userService.getProfile.and.returnValue(
-      throwError(() => new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' })),
-    );
+  for (const status of [401, 500, 0]) {
+    it(`should keep the stored token when the profile request fails with status ${status}`, async () => {
+      localStorage.setItem(storageKey, 'stored-token');
+      spyOn(console, 'error');
+      userService.getProfile.and.returnValue(throwError(() => new HttpErrorResponse({ status })));
 
-    fixture.detectChanges();
+      expect(() => fixture.detectChanges()).not.toThrow();
+      // Let any asynchronous storage change happen before checking.
+      await new Promise((resolve) => setTimeout(resolve));
 
-    expect(logoutSpy).toHaveBeenCalledTimes(1);
-    expect(component.user).toBeUndefined();
-  });
+      // Only the auth interceptor ends a session, and only on a 401.
+      expect(localStorage.getItem(storageKey)).toBe('stored-token');
+      expect(component.user).toBeUndefined();
+      expect(console.error).toHaveBeenCalled();
+    });
+  }
 
   it('should show the user and stay signed in when the profile loads', () => {
     fixture.detectChanges();
 
-    expect(logoutSpy).not.toHaveBeenCalled();
     expect(component.user).toEqual(user);
   });
 });

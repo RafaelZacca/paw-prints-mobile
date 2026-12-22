@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { environment } from '@environments/environment';
 import { User } from '@models/user.model';
@@ -12,7 +12,7 @@ export class UserService {
 
   constructor(private http: HttpClient) {}
 
-  getProfile(): Observable<User> {
-    return this.http.get<User>(`${this.apiUrl}/users/me`);
+  getProfile(context?: HttpContext): Observable<User> {
+    return this.http.get<User>(`${this.apiUrl}/users/me`, { context });
   }
 }

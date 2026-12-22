@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
+import {
+  HttpContext,
+  HttpErrorResponse,
+  HttpInterceptorFn,
+  HttpRequest,
+  HttpResponse,
+} from '@angular/common/http';
 import { Preferences } from '@capacitor/preferences';
-import { firstValueFrom, of } from 'rxjs';
+import { AuthService, SESSION_CHECK } from '@services/auth.service';
+import { firstValueFrom, of, throwError } from 'rxjs';
 
 import { authInterceptor } from './auth.interceptor';
 
@@ -24,8 +31,14 @@ describe('authInterceptor', () => {
     return sentRequest!;
   };
 
+  let authService: jasmine.SpyObj<AuthService>;
+
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    authService = jasmine.createSpyObj<AuthService>('AuthService', ['endSession']);
+    authService.endSession.and.resolveTo();
+    TestBed.configureTestingModule({
+      providers: [{ provide: AuthService, useValue: authService }],
+    });
     localStorage.removeItem(storageKey);
   });
 
@@ -57,5 +70,74 @@ describe('authInterceptor', () => {
     const req = await sendThroughInterceptor();
 
     expect(req.headers.has('Authorization')).toBeFalse();
+  });
+
+  describe('when the API answers with an error', () => {
+    const failWith = (status: number) =>
+      jasmine
+        .createSpy('next')
+        .and.callFake(() => throwError(() => new HttpErrorResponse({ status, url: '/pets' })));
+
+    /** Sends a request whose answer is the given error, and returns what the caller gets. */
+    const sendFailing = async (status: number, req = new HttpRequest('GET', '/pets')) => {
+      const next = failWith(status);
+      try {
+        await firstValueFrom(interceptor(req, next));
+      } catch (error) {
+        return error;
+      }
+      throw new Error('The request should have failed');
+    };
+
+    it('should end the session it sent on a 401 and still pass the error to the caller', async () => {
+      localStorage.setItem(storageKey, 'rejected-jwt');
+
+      const error = await sendFailing(401);
+
+      expect(authService.endSession).toHaveBeenCalledOnceWith('rejected-jwt');
+      expect(error).toEqual(jasmine.any(HttpErrorResponse));
+      expect((error as HttpErrorResponse).status).toBe(401);
+    });
+
+    it('should report every concurrent 401 (the service ends the session once)', async () => {
+      localStorage.setItem(storageKey, 'rejected-jwt');
+      const next = failWith(401);
+
+      const send = () =>
+        firstValueFrom(interceptor(new HttpRequest('GET', '/pets'), next)).catch(() => undefined);
+      await Promise.all([send(), send()]);
+
+      expect(authService.endSession.calls.allArgs()).toEqual([['rejected-jwt'], ['rejected-jwt']]);
+    });
+
+    for (const status of [0, 403, 404, 500, 503, 504]) {
+      it(`should keep the session and pass the error on for status ${status}`, async () => {
+        localStorage.setItem(storageKey, 'kept-jwt');
+
+        const error = await sendFailing(status);
+
+        expect(authService.endSession).not.toHaveBeenCalled();
+        expect((error as HttpErrorResponse).status).toBe(status);
+      });
+    }
+
+    it('should not end anything for a 401 to a request sent without a token', async () => {
+      const error = await sendFailing(401);
+
+      expect(authService.endSession).not.toHaveBeenCalled();
+      expect((error as HttpErrorResponse).status).toBe(401);
+    });
+
+    it('should leave the 401 of the start-up session check to that check', async () => {
+      localStorage.setItem(storageKey, 'rejected-jwt');
+      const req = new HttpRequest('GET', '/users/me', {
+        context: new HttpContext().set(SESSION_CHECK, true),
+      });
+
+      const error = await sendFailing(401, req);
+
+      expect(authService.endSession).not.toHaveBeenCalled();
+      expect((error as HttpErrorResponse).status).toBe(401);
+    });
   });
 });
