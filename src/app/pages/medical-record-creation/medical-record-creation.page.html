@@ -22,13 +22,16 @@
           </div>
         </ion-button>
       </div>
+      <div class="field-error" id="type-error" *ngIf="isTypeMissing">Campo obligatorio</div>
 
 
       <!-- Title -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="pricetag-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Nombre" [(ngModel)]="medicalRecord.title"></ion-input>
+        <ion-input placeholder="Nombre" [(ngModel)]="medicalRecord.title" #titleModel="ngModel" required
+          appNotBlank></ion-input>
       </ion-item>
+      <div class="field-error" id="title-error" *ngIf="isTitleMissing">Campo obligatorio</div>
 
       <!-- Date -->
       <ion-item lines="none" class="custom-item" (click)="openDatePicker()">
@@ -36,9 +39,10 @@
         <ion-label>{{ medicalRecord.date ? ( medicalRecord.date | date: 'dd-MM-yyyy') : 'Fecha de registro'
           }}</ion-label>
       </ion-item>
+      <div class="field-error" id="date-error" *ngIf="isDateMissing">Campo obligatorio</div>
 
       <!-- Hidden ion-datetime to trigger manually -->
-      <ion-modal #birthDateModal [isOpen]="showDateModal" (didDismiss)="showDateModal = false">
+      <ion-modal #birthDateModal [isOpen]="showDateModal" (didDismiss)="onDateModalDismissed()">
         <ng-template>
           <ion-datetime [(ngModel)]="medicalRecord.date" presentation="date"
             (ionChange)="onDateSelected()"></ion-datetime>
@@ -49,8 +53,9 @@
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="create-outline" class="input-icon"></ion-icon>
         <ion-textarea placeholder="Descripción" [(ngModel)]="medicalRecord.description"
-          class="custom-textarea"></ion-textarea>
+          #descriptionModel="ngModel" required appNotBlank class="custom-textarea"></ion-textarea>
       </ion-item>
+      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">Campo obligatorio</div>
 
       <!-- Uploaded Photo -->
       <div class="photo-gallery">

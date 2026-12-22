@@ -1,6 +1,6 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import {
   IonContent,
   IonButton,
@@ -18,6 +18,7 @@ import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
+import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 
 @Component({
   selector: 'app-medical-record-creation',
@@ -36,11 +37,14 @@ import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
     IonTextarea,
     IonModal,
     IonDatetime,
+    NotBlankValidatorDirective,
   ],
 })
 export class MedicalRecordCreationPage {
   @ViewChild('birthDateModal') dateModal!: IonModal;
   @ViewChild('fileInput', { static: false }) fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('titleModel') titleModel!: NgModel;
+  @ViewChild('descriptionModel') descriptionModel!: NgModel;
 
   petId: string | null = null;
   showDateModal = false;
@@ -58,6 +62,11 @@ export class MedicalRecordCreationPage {
   selectedMedicalType: MedicalRecordTypes | null = null;
 
   uploadedImage: string = '';
+
+  // The type can't be un-selected, so it only counts as touched after a submit tap.
+  typeTouched = false;
+  // Set when the date picker is closed (with or without a date) or after a submit tap.
+  dateTouched = false;
 
   constructor(
     private location: Location,
@@ -103,10 +112,41 @@ export class MedicalRecordCreationPage {
     this.uploadedImage = '';
   }
 
+  get isFormValid(): boolean {
+    return (
+      this.selectedMedicalType !== null &&
+      !isBlank(this.medicalRecord.title) &&
+      !isBlank(this.medicalRecord.description) &&
+      !isBlank(this.medicalRecord.date)
+    );
+  }
+
+  get isTypeMissing(): boolean {
+    return this.typeTouched && this.selectedMedicalType === null;
+  }
+
+  get isTitleMissing(): boolean {
+    return !!this.titleModel?.touched && isBlank(this.medicalRecord.title);
+  }
+
+  get isDescriptionMissing(): boolean {
+    return !!this.descriptionModel?.touched && isBlank(this.medicalRecord.description);
+  }
+
+  get isDateMissing(): boolean {
+    return this.dateTouched && isBlank(this.medicalRecord.date);
+  }
+
   submitMedicalRecord() {
+    const type = this.selectedMedicalType;
+    if (!this.isFormValid || type === null) {
+      this.markRequiredFieldsAsTouched();
+      return;
+    }
+
     const medicalRecordPayload: CreateMedicalRecordDto = {
       ...this.medicalRecord,
-      type: this.selectedMedicalType,
+      type,
       imageBase64: this.uploadedImage,
       petId: Number(this.petId),
     };
@@ -130,6 +170,11 @@ export class MedicalRecordCreationPage {
     this.showDateModal = false;
   }
 
+  onDateModalDismissed() {
+    this.showDateModal = false;
+    this.dateTouched = true;
+  }
+
   triggerFileInput() {
     this.fileInput.nativeElement.click();
   }
@@ -149,5 +194,12 @@ export class MedicalRecordCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private markRequiredFieldsAsTouched() {
+    this.typeTouched = true;
+    this.dateTouched = true;
+    this.titleModel.control.markAsTouched();
+    this.descriptionModel.control.markAsTouched();
   }
 }

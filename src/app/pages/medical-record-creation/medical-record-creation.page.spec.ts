@@ -25,6 +25,20 @@ describe('MedicalRecordCreationPage', () => {
   const sentPayload = (): CreateMedicalRecordDto =>
     medicalRecordService.createMedicalRecord.calls.mostRecent().args[0];
 
+  const host = (): HTMLElement => fixture.nativeElement;
+  const submitBtn = () =>
+    host().querySelector('.add-medical-record-button') as HTMLIonButtonElement;
+  const fieldError = (field: 'type' | 'title' | 'description' | 'date') =>
+    host().querySelector<HTMLElement>(`#${field}-error`);
+  const markedFields = () =>
+    (['type', 'title', 'description', 'date'] as const).filter((field) => fieldError(field));
+
+  const render = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
   beforeEach(() => {
     medicalRecordService = jasmine.createSpyObj<MedicalRecordService>('MedicalRecordService', [
       'createMedicalRecord',
@@ -134,5 +148,162 @@ describe('MedicalRecordCreationPage', () => {
     component.submitMedicalRecord();
 
     expect(sentPayload().imageBase64).toBe('');
+  });
+
+  describe('required fields', () => {
+    it('should start with the button enabled and no field marked, then mark all four on submit', async () => {
+      await render();
+
+      expect(submitBtn().disabled).toBeFalse();
+      expect(markedFields()).toEqual([]);
+      expect(component.titleModel.touched).toBeFalse();
+      expect(component.descriptionModel.touched).toBeFalse();
+      expect(component.isFormValid).toBeFalse();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(markedFields()).toEqual(['type', 'title', 'description', 'date']);
+      for (const field of markedFields()) {
+        expect(fieldError(field)!.textContent!.trim()).withContext(field).toBe('Campo obligatorio');
+      }
+      expect(component.titleModel.touched && component.titleModel.invalid).toBeTrue();
+      expect(component.descriptionModel.touched && component.descriptionModel.invalid).toBeTrue();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    const missingCases: {
+      name: string;
+      field: 'type' | 'title' | 'description' | 'date';
+      clear: () => void;
+    }[] = [
+      { name: 'no type', field: 'type', clear: () => (component.selectedMedicalType = null) },
+      { name: 'an empty title', field: 'title', clear: () => (component.medicalRecord.title = '') },
+      {
+        name: 'a whitespace-only title',
+        field: 'title',
+        clear: () => (component.medicalRecord.title = '   '),
+      },
+      {
+        name: 'an empty description',
+        field: 'description',
+        clear: () => (component.medicalRecord.description = ''),
+      },
+      {
+        name: 'a whitespace-only description',
+        field: 'description',
+        clear: () => (component.medicalRecord.description = ' \n '),
+      },
+      { name: 'no date', field: 'date', clear: () => (component.medicalRecord.date = '') },
+    ];
+
+    for (const { name, field, clear } of missingCases) {
+      it(`should send nothing and mark only the ${field} with ${name}, then send once it is filled`, async () => {
+        fillForm();
+        clear();
+        await render();
+
+        expect(component.isFormValid).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+
+        component.submitMedicalRecord();
+        await render();
+
+        expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(markedFields()).toEqual([field]);
+        expect(component.titleModel.invalid).toBe(field === 'title');
+        expect(component.descriptionModel.invalid).toBe(field === 'description');
+
+        fillForm();
+        await render();
+        expect(markedFields()).toEqual([]);
+
+        component.submitMedicalRecord();
+
+        expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      });
+    }
+
+    it('should mark a touched blank title or description without a submit, and clear it once filled', async () => {
+      component.medicalRecord.title = '  ';
+      component.medicalRecord.description = '';
+      await render();
+      component.titleModel.control.markAsTouched();
+      await render();
+
+      expect(component.titleModel.hasError('notBlank')).toBeTrue();
+      expect(markedFields()).toEqual(['title']);
+
+      component.descriptionModel.control.markAsTouched();
+      await render();
+      expect(component.descriptionModel.hasError('notBlank')).toBeTrue();
+      expect(markedFields()).toEqual(['title', 'description']);
+
+      component.medicalRecord.title = 'x';
+      component.medicalRecord.description = 'y';
+      await render();
+
+      expect(component.titleModel.valid).toBeTrue();
+      expect(component.descriptionModel.valid).toBeTrue();
+      expect(markedFields()).toEqual([]);
+      expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+    });
+
+    it('should mark the date when the picker closes without one, and clear it once picked', async () => {
+      component.openDatePicker();
+      component.onDateModalDismissed();
+      await render();
+
+      expect(component.showDateModal).toBeFalse();
+      expect(markedFields()).toEqual(['date']);
+
+      component.medicalRecord.date = '2026-12-21T10:30:00';
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should not mark the date when one is picked', async () => {
+      component.openDatePicker();
+      component.medicalRecord.date = '2026-12-21T10:30:00';
+      component.onDateSelected();
+      component.onDateModalDismissed();
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should mark the type only after a submit, and clear it once a type is selected', async () => {
+      fillForm();
+      component.selectedMedicalType = null;
+      component.onDateModalDismissed();
+      await render();
+      expect(fieldError('type')).toBeNull();
+
+      component.submitMedicalRecord();
+      await render();
+      expect(markedFields()).toEqual(['type']);
+
+      component.selectMedicalType(MedicalRecordTypes.CHECKUP);
+      await render();
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should send a valid form without a photo once, with an empty imageBase64', async () => {
+      fillForm();
+      await render();
+
+      expect(component.isFormValid).toBeTrue();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().imageBase64).toBe('');
+      expect(markedFields()).toEqual([]);
+    });
   });
 });
