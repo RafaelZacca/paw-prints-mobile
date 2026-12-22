@@ -553,5 +553,50 @@ describe('MedicalRecordCreationPage', () => {
       expect(click).toHaveBeenCalledTimes(1);
       expect(getPhoto).not.toHaveBeenCalled();
     });
+
+    const rejections = [
+      'User cancelled photos app',
+      'User denied access to photos',
+      'Camera not available while running in Simulator',
+    ];
+
+    for (const message of rejections) {
+      it(`should keep the form as it was when no photo is added: ${message}`, async () => {
+        const warn = spyOn(console, 'warn');
+        const failure = new Error(message);
+        getPhoto.and.rejectWith(failure);
+        fillForm();
+        await render();
+
+        await expectAsync(component.uploadPhoto()).toBeResolved();
+        await render();
+
+        expect(component.uploadedImage).toBe('');
+        expect(thumbnail()).toBeUndefined();
+        expect(emptySlot()).not.toBeNull();
+        expect(component.selectedMedicalType).toBe(MedicalRecordTypes.CHECKUP);
+        expect(component.medicalRecord).toEqual({
+          title: 'Control anual',
+          description: 'Todo bien',
+          date: '2026-12-21T10:30:00',
+        });
+        expect(warn).toHaveBeenCalledOnceWith('No photo was added', failure);
+      });
+    }
+
+    it('should still save the record without a photo after one was not added', async () => {
+      spyOn(console, 'warn');
+      getPhoto.and.rejectWith(new Error('User denied access to photos'));
+      fillForm();
+
+      await component.uploadPhoto();
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().imageBase64).toBe('');
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/pet-details', '7'], {
+        state: { reload: true },
+      });
+    });
   });
 });

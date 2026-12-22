@@ -6,6 +6,13 @@ import { provideIonicAngular } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
+import { Router } from '@angular/router';
+import { of } from 'rxjs';
+import { PetService } from '@services/pet.service';
+import { UserService } from '@services/user.service';
+import { User } from '@models/user.model';
+import { Pet } from '@models/pet.model';
+import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetCreationPage } from './pet-creation.page';
 
 describe('PetCreationPage', () => {
@@ -105,6 +112,70 @@ describe('PetCreationPage', () => {
 
       expect(click).toHaveBeenCalledTimes(1);
       expect(getPhoto).not.toHaveBeenCalled();
+    });
+
+    const rejections = [
+      'User cancelled photos app',
+      'User denied access to photos',
+      'Camera not available while running in Simulator',
+    ];
+
+    const fillPartOfTheForm = () => {
+      component.selectPetType(PetTypes.DOG);
+      component.pet.name = 'Luna';
+      component.pet.breed = 'Mestiza';
+    };
+
+    for (const message of rejections) {
+      it(`should keep the form as it was when no photo is added: ${message}`, async () => {
+        const warn = spyOn(console, 'warn');
+        const failure = new Error(message);
+        getPhoto.and.rejectWith(failure);
+        fillPartOfTheForm();
+        const before = { ...component.pet };
+
+        await expectAsync(component.uploadPhoto()).toBeResolved();
+        await render();
+
+        expect(component.uploadedImages).toEqual([]);
+        expect(thumbnails()).toEqual([]);
+        expect(component.pet).toEqual(before);
+        expect(component.selectedType).toBe(PetTypes.DOG);
+        expect(warn).toHaveBeenCalledOnceWith('No photo was added', failure);
+      });
+    }
+
+    it('should still create the pet without a photo after one was not added', async () => {
+      spyOn(console, 'warn');
+      spyOn(console, 'log');
+      getPhoto.and.rejectWith(new Error('User denied access to photos'));
+      spyOn(TestBed.inject(UserService), 'getProfile').and.returnValue(
+        of({ id: 'user-1' } as User),
+      );
+      const createPetWithImages = spyOn(
+        TestBed.inject(PetService),
+        'createPetWithImages',
+      ).and.returnValue(of({ id: 'pet-1' } as Pet));
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      fillPartOfTheForm();
+
+      await component.uploadPhoto();
+      component.submitPet();
+
+      expect(createPetWithImages).toHaveBeenCalledOnceWith(
+        {
+          name: 'Luna',
+          birthDate: '',
+          location: '',
+          gender: '',
+          breed: 'Mestiza',
+          description: '',
+          type: PetTypes.DOG,
+          userId: 'user-1',
+        },
+        [],
+      );
+      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
     });
   });
 });

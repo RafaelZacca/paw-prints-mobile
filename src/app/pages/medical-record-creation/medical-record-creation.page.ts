@@ -91,16 +91,21 @@ export class MedicalRecordCreationPage {
       this.triggerFileInput();
     } else {
       // Normal device (iOS/Android)
-      const image = await Camera.getPhoto({
-        quality: 90,
-        allowEditing: false,
-        resultType: CameraResultType.Base64,
-        source: CameraSource.Prompt,
-        ...PHOTO_PROMPT_LABELS,
-      });
+      try {
+        const image = await Camera.getPhoto({
+          quality: 90,
+          allowEditing: false,
+          resultType: CameraResultType.Base64,
+          source: CameraSource.Prompt,
+          ...PHOTO_PROMPT_LABELS,
+        });
 
-      if (image.base64String) {
-        this.uploadedImage = `data:image/jpeg;base64,${image.base64String}`;
+        if (image.base64String) {
+          this.uploadedImage = `data:image/jpeg;base64,${image.base64String}`;
+        }
+      } catch (error) {
+        // Cancelling, denied access or no camera: the form stays as it was.
+        console.warn('No photo was added', error);
       }
     }
   }
