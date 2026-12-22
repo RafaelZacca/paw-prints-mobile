@@ -99,6 +99,21 @@ describe('authInterceptor', () => {
       expect((error as HttpErrorResponse).status).toBe(401);
     });
 
+    it('should report the token the request was sent with, not the one stored when the 401 arrives', async () => {
+      localStorage.setItem(storageKey, 'rejected-jwt');
+      const next = jasmine.createSpy('next').and.callFake(() => {
+        // A new sign-in stores its token while the old request is still in flight.
+        localStorage.setItem(storageKey, 'newer-jwt');
+        return throwError(() => new HttpErrorResponse({ status: 401, url: '/pets' }));
+      });
+
+      await firstValueFrom(interceptor(new HttpRequest('GET', '/pets'), next)).catch(
+        () => undefined,
+      );
+
+      expect(authService.endSession).toHaveBeenCalledOnceWith('rejected-jwt');
+    });
+
     it('should report every concurrent 401 (the service ends the session once)', async () => {
       localStorage.setItem(storageKey, 'rejected-jwt');
       const next = failWith(401);
