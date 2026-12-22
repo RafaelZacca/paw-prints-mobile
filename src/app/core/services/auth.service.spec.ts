@@ -151,6 +151,16 @@ describe('AuthService', () => {
     expect(closeBrowser).not.toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
   });
+
+  it('should replace the login entry in history when it opens home after sign-in', async () => {
+    const replace = jasmine.createSpy('replace');
+    (service as { pageLocation: unknown }).pageLocation = { replace };
+    redirectTo.and.callThrough();
+
+    await service.handleDeepLink('pawprints://callback?token=fresh-jwt');
+
+    expect(replace).toHaveBeenCalledOnceWith('/tabs/home');
+  });
 });
 
 describe('parseSignInCallback', () => {

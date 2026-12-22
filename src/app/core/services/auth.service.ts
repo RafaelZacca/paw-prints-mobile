@@ -77,6 +77,8 @@ export class AuthService {
   /** Capacitor plugin proxies, held as fields so specs can substitute them. */
   readonly app: Pick<typeof App, 'addListener'> = App;
   readonly browser: Pick<typeof Browser, 'close'> = Browser;
+  /** The page's location, held as a field so specs can substitute it. */
+  readonly pageLocation: Pick<Location, 'replace'> = window.location;
 
   private userService = inject(UserService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
@@ -162,10 +164,12 @@ export class AuthService {
 
   /**
    * Full page load so every page and service starts over with the new
-   * session. The path is absolute, so it works from any route.
+   * session. The path is absolute, so it works from any route. The load
+   * replaces the current history entry (the login page) instead of adding
+   * one, so back from the new page never returns to it.
    */
   redirectTo(path: string): void {
-    window.location.assign(path);
+    this.pageLocation.replace(path);
   }
 
   async loginWithGoogle() {

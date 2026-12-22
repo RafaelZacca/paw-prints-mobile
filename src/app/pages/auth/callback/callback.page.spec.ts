@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Params, Router } from '@angular/router';
+import { ActivatedRoute, Params } from '@angular/router';
+import { NavController } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
 import { CallbackPage } from './callback.page';
 
@@ -8,14 +9,14 @@ describe('CallbackPage', () => {
 
   let component: CallbackPage;
   let fixture: ComponentFixture<CallbackPage>;
-  let router: jasmine.SpyObj<Router>;
+  let navCtrl: jasmine.SpyObj<NavController>;
   let navigated: Promise<string>;
 
   const setUp = (queryParams: Params) => {
     let resolveNavigation: (url: string) => void;
     navigated = new Promise((resolve) => (resolveNavigation = resolve));
-    router = jasmine.createSpyObj<Router>('Router', ['navigateByUrl']);
-    router.navigateByUrl.and.callFake((url) => {
+    navCtrl = jasmine.createSpyObj<NavController>('NavController', ['navigateRoot']);
+    navCtrl.navigateRoot.and.callFake((url) => {
       resolveNavigation(url.toString());
       return Promise.resolve(true);
     });
@@ -24,7 +25,7 @@ describe('CallbackPage', () => {
       imports: [CallbackPage],
       providers: [
         { provide: ActivatedRoute, useValue: { queryParams: of(queryParams) } },
-        { provide: Router, useValue: router },
+        { provide: NavController, useValue: navCtrl },
       ],
     });
 
@@ -48,12 +49,12 @@ describe('CallbackPage', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should store the token and go to the home tab', async () => {
+  it('should store the token and open the home tab as the new root, replacing the callback in history', async () => {
     setUp({ token: 'cb-jwt' });
 
     expect(await navigated).toBe('/tabs/home');
     expect(localStorage.getItem(storageKey)).toBe('cb-jwt');
-    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/tabs/home');
+    expect(navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/tabs/home', { replaceUrl: true });
   });
 
   it('should go to the login page and store nothing when there is no token', async () => {
@@ -62,6 +63,6 @@ describe('CallbackPage', () => {
 
     expect(await navigated).toBe('/login');
     expect(localStorage.getItem(storageKey)).toBeNull();
-    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/login');
+    expect(navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
   });
 });
