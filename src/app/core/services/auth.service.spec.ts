@@ -1,6 +1,10 @@
 import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Preferences } from '@capacitor/preferences';
 import { environment } from '@environments/environment';
 
@@ -340,14 +344,72 @@ describe('AuthService.restoreSession', () => {
     expect(localStorage.getItem('CapacitorStorage.access_token')).toBe(validToken);
   }));
 
-  it('should never log the token', async () => {
-    const token = jwtWith({ sub: '1', exp: nowInSeconds() - 60 });
-    await Preferences.set({ key: 'access_token', value: token });
+  describe('logging', () => {
+    const expired = jwtWith({ sub: '1', exp: nowInSeconds() - 60 });
+    const outcomes: {
+      when: string;
+      token: string;
+      respond?: (req: TestRequest) => void;
+    }[] = [
+      { when: 'the token is expired', token: expired },
+      { when: 'the token is malformed', token: 'not-a-jwt-but-secret' },
+      { when: 'the API accepts it', token: validToken, respond: (req) => req.flush({ id: 1 }) },
+      {
+        when: 'the API rejects it with 401',
+        token: validToken,
+        respond: (req) =>
+          req.flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' }),
+      },
+      {
+        when: 'the API cannot be reached',
+        token: validToken,
+        respond: (req) => req.error(new ProgressEvent('error')),
+      },
+      {
+        when: 'the API fails with 500',
+        token: validToken,
+        respond: (req) =>
+          req.flush({ message: 'Oops' }, { status: 500, statusText: 'Internal Server Error' }),
+      },
+    ];
 
-    await service.restoreSession();
+    /** Every argument passed to console.log, console.warn or console.error, as text. */
+    const loggedText = (spies: jasmine.Spy[]): string[] => {
+      const texts: string[] = [];
+      for (const spy of spies) {
+        for (const args of spy.calls.allArgs()) {
+          for (const arg of args as unknown[]) {
+            texts.push(typeof arg === 'string' ? arg : `${safeStringify(arg)} ${String(arg)}`);
+          }
+        }
+      }
+      return texts;
+    };
 
-    for (const args of (console.warn as jasmine.Spy).calls.allArgs()) {
-      expect(args.join(' ')).not.toContain(token);
+    const safeStringify = (value: unknown): string => {
+      try {
+        return JSON.stringify(value) ?? '';
+      } catch {
+        return '';
+      }
+    };
+
+    for (const { when, token, respond } of outcomes) {
+      it(`should never log the token when ${when}`, async () => {
+        const spies = [spyOn(console, 'log'), console.warn as jasmine.Spy, spyOn(console, 'error')];
+        await Preferences.set({ key: 'access_token', value: token });
+
+        const result = service.restoreSession();
+        await settle();
+        if (respond) {
+          respond(httpTesting.expectOne(usersMe));
+        }
+        await result;
+
+        for (const text of loggedText(spies)) {
+          expect(text).not.toContain(token);
+        }
+      });
     }
   });
 });
