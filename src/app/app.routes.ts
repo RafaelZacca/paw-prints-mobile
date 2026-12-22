@@ -35,4 +35,10 @@ export const routes: Routes = [
         (m) => m.MedicalRecordCreationPage,
       ),
   },
+  // Unknown URLs go back to the start page, which decides between login and home.
+  // Keep this route last.
+  {
+    path: '**',
+    redirectTo: '/',
+  },
 ];
