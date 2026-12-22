@@ -11,6 +11,7 @@ import {
   IonTextarea,
   IonModal,
   IonDatetime,
+  ToastController,
 } from '@ionic/angular/standalone';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
@@ -75,6 +76,7 @@ export class MedicalRecordCreationPage {
     private medicalRecordService: MedicalRecordService,
     private route: ActivatedRoute,
     private router: Router,
+    private toastController: ToastController,
   ) {}
 
   ngOnInit() {
@@ -168,6 +170,7 @@ export class MedicalRecordCreationPage {
       error: (err) => {
         console.error('Error creating medical record', err);
         this.isSubmitting = false;
+        void this.presentSaveErrorToast();
       },
     });
   }
@@ -204,6 +207,16 @@ export class MedicalRecordCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private async presentSaveErrorToast() {
+    const toast = await this.toastController.create({
+      message: 'No pudimos guardar el registro. Inténtalo de nuevo.',
+      color: 'danger',
+      duration: 3000,
+      position: 'bottom',
+    });
+    await toast.present();
   }
 
   private markRequiredFieldsAsTouched() {

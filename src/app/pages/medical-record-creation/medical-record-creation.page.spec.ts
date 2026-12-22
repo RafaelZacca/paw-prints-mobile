@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
-import { Subject, of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ToastController, provideIonicAngular } from '@ionic/angular/standalone';
+import { Subject, of, throwError } from 'rxjs';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
@@ -13,6 +14,8 @@ describe('MedicalRecordCreationPage', () => {
   let fixture: ComponentFixture<MedicalRecordCreationPage>;
   let medicalRecordService: jasmine.SpyObj<MedicalRecordService>;
   let router: Router;
+  let toastController: jasmine.SpyObj<ToastController>;
+  let toast: { present: jasmine.Spy };
 
   const fillForm = () => {
     component.selectMedicalType(MedicalRecordTypes.CHECKUP);
@@ -55,12 +58,19 @@ describe('MedicalRecordCreationPage', () => {
       }),
     );
 
+    // Never the real controller: an Ionic overlay still animating after Jasmine finishes
+    // makes Karma report "Disconnected" (see PPM-001a).
+    toast = { present: jasmine.createSpy('present').and.resolveTo() };
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo(toast as unknown as HTMLIonToastElement);
+
     TestBed.configureTestingModule({
       imports: [MedicalRecordCreationPage],
       providers: [
         provideIonicAngular(),
         provideRouter([]),
         { provide: MedicalRecordService, useValue: medicalRecordService },
+        { provide: ToastController, useValue: toastController },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } },
@@ -354,6 +364,55 @@ describe('MedicalRecordCreationPage', () => {
       expect(router.navigate).toHaveBeenCalledTimes(1);
       expect(component.isSubmitting).toBeTrue();
       expect(submitBtn().disabled).toBeTrue();
+    });
+  });
+
+  describe('when saving fails', () => {
+    for (const status of [500, 401]) {
+      it(`should show the error toast for ${status}, keep the values and allow a retry`, async () => {
+        spyOn(console, 'error');
+        medicalRecordService.createMedicalRecord.and.returnValue(
+          throwError(() => new HttpErrorResponse({ status })),
+        );
+        fillForm();
+        component.uploadedImage = 'data:image/jpeg;base64,AAAA';
+        await render();
+
+        component.submitMedicalRecord();
+        await render();
+
+        expect(toastController.create).toHaveBeenCalledOnceWith({
+          message: 'No pudimos guardar el registro. Inténtalo de nuevo.',
+          color: 'danger',
+          duration: 3000,
+          position: 'bottom',
+        });
+        expect(toast.present).toHaveBeenCalledTimes(1);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(component.selectedMedicalType).toBe(MedicalRecordTypes.CHECKUP);
+        expect(component.medicalRecord).toEqual({
+          title: 'Control anual',
+          description: 'Todo bien',
+          date: '2026-12-21T10:30:00',
+        });
+        expect(component.uploadedImage).toBe('data:image/jpeg;base64,AAAA');
+        expect(component.isSubmitting).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+        expect(markedFields()).toEqual([]);
+
+        component.submitMedicalRecord();
+
+        expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(2);
+      });
+    }
+
+    it('should not show a toast after a successful save', async () => {
+      fillForm();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(toastController.create).not.toHaveBeenCalled();
     });
   });
 });
