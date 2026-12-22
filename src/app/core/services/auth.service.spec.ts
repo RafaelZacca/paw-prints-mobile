@@ -639,6 +639,27 @@ describe('AuthService.endSession', () => {
     );
   });
 
+  for (const step of ['getItem', 'removeItem'] as const) {
+    it(`should let a later 401 end the session when ${step} fails the first time`, async () => {
+      const error = spyOn(console, 'error');
+      const token = usableJwt();
+      await Preferences.set({ key: 'access_token', value: token });
+      const storage = spyOn(Storage.prototype, step).and.throwError('storage unavailable');
+
+      await service.endSession(token);
+
+      expect(error).toHaveBeenCalledWith('Error removing the rejected session', jasmine.any(Error));
+      expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+
+      storage.and.callThrough();
+      await service.endSession(token);
+
+      expect(await storedToken()).toBeNull();
+      expect(spies.navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
+      expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+    });
+  }
+
   for (const toastFails of [false, true]) {
     it(`should never log the token${toastFails ? ' when the toast fails' : ''}`, async () => {
       const logSpies = [

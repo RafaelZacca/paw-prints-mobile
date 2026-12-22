@@ -181,6 +181,8 @@ export class AuthService {
       await this.clearSession();
     } catch (error) {
       console.error('Error removing the rejected session', error);
+      // The token may still be stored: let the next 401 try again.
+      this.endedSessionToken = null;
       return;
     }
 
