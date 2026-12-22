@@ -16,7 +16,9 @@
 
         .custom-back-button {
             position: absolute;
-            top: 16px;
+            // Below the status bar / notch: content runs edge to edge (viewport-fit=cover),
+            // and iOS doesn't deliver taps in the status-bar area to the web view.
+            top: calc(16px + var(--ion-safe-area-top, 0px));
             left: 16px;
             z-index: 10;
             /* optional: semi-transparent background for better visibility */

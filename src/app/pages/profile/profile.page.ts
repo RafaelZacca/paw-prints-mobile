@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
-import { Storage } from '@capacitor/storage';
+import { Preferences } from '@capacitor/preferences';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -35,7 +35,7 @@ export class ProfilePage {
   }
 
   async logout() {
-    await Storage.remove({ key: 'access_token' });
+    await Preferences.remove({ key: 'access_token' });
     window.location.href = '/login';
   }
 }

@@ -13,6 +13,17 @@
         "plugin:@angular-eslint/template/process-inline-templates"
       ],
       "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ionic/angular",
+                "message": "Import from @ionic/angular/standalone. The app bootstraps standalone Ionic, so legacy IonicModule components are never defined in production builds."
+              }
+            ]
+          }
+        ],
         "@angular-eslint/component-class-suffix": [
           "error",
           {

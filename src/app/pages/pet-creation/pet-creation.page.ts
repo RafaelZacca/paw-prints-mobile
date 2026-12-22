@@ -1,14 +1,23 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonButton,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonInput,
+  IonTextarea,
+  IonModal,
+  IonDatetime,
+} from '@ionic/angular/standalone';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetService } from '@services/pet.service';
 import { Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
-import { IonModal } from '@ionic/angular';
 import { Capacitor } from '@capacitor/core';
 import { UserService } from '@services/user.service';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
@@ -18,7 +27,19 @@ import { CreatePetDto } from '@shared/dtos/create-pet.dto';
   templateUrl: './pet-creation.page.html',
   styleUrls: ['./pet-creation.page.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonButton,
+    IonIcon,
+    IonItem,
+    IonLabel,
+    IonInput,
+    IonTextarea,
+    IonModal,
+    IonDatetime,
+  ],
 })
 export class PetCreationPage {
   @ViewChild('birthDateModal') birthDateModal!: IonModal;

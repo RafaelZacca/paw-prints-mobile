@@ -48,43 +48,52 @@ src/app/
 Clone the repository, then:
 
 ```bash
-cd paw-prints-app
+cd paw-prints-mobile
 ```
 
 ### 2. Install Dependencies
 
+Use the Node version pinned in `.nvmrc` (e.g. via [nvm](https://github.com/nvm-sh/nvm)):
+
 ```bash
-npm install
+nvm use
+npm ci           # installs the exact versions in package-lock.json
 ```
 
 ### 3. Configure Environment
 
-Create an `environment.ts` file in `src/environments/`:
+Edit the placeholder values in `src/environments/environment.ts` (development) and `src/environments/environment.prod.ts` (used by `npm run build`):
 
 ```typescript
 export const environment = {
   // Replace with your API URL
-  apiUrl: 'https://api.example.com',
+  apiUrl: 'https://develop.api.example.com',
   // Replace with your Google Client ID
-  googleClientId: 'PRODUCTION_CLIENT_ID.apps.googleusercontent.com',
+  googleClientId: 'DEVELOPMENT_CLIENT_ID.apps.googleusercontent.com',
   production: false,
 };
-};
 ```
-
-(Adjust for production builds later.)
 
 ## 📱 Running the App
 
 ### 1. Serve in the Browser
 
 ```bash
-ionic serve
+npm start
 ```
 
-> This opens the app in your browser (`http://localhost:8100` by default).
+> This serves the app at `http://localhost:4200` by default. With the [Ionic CLI](https://ionicframework.com/docs/cli) installed, `ionic serve` also works (port 8100).
 
 ### 2. Run on Android/iOS (Capacitor)
+
+The iOS app targets **iOS 15.0 or later**. Its native dependencies use CocoaPods, pinned with Bundler: install the Ruby version from `.ruby-version` (e.g. via [rbenv](https://github.com/rbenv/rbenv)), then install the gems once:
+
+```bash
+rbenv install --skip-existing   # reads .ruby-version; no-op if already installed
+bundle install                  # installs the CocoaPods version pinned in Gemfile.lock
+```
+
+Then build and sync. `npx cap sync` finds the `Gemfile` and runs `bundle exec pod install` for iOS:
 
 ```bash
 npm run build
@@ -93,12 +102,14 @@ npx cap open android
 npx cap open ios
 ```
 
+> To refresh only the iOS pods: `cd ios/App && bundle exec pod install`.
+
 ## 🔐 Authentication
 
 The app uses Google OAuth for login.
 
 - First time: User is redirected to Google Login
-- Once authenticated: Token is stored securely (`Capacitor Storage`)
+- Once authenticated: Token is stored securely (`Capacitor Preferences`)
 
 All authenticated API calls automatically inject the JWT using an **Auth Interceptor**.
 

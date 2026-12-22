@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { Pet } from '@models/pet.model';
 import { PetImage } from '@models/pet-image.model';
 import { PetService } from '@services/pet.service';
@@ -13,7 +13,7 @@ import { getPetIcon } from '@shared/utils/pet.utils';
   templateUrl: './pet-details.page.html',
   styleUrls: ['./pet-details.page.scss'],
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [CommonModule, IonContent, IonButton, IonIcon],
 })
 export class PetDetailsPage implements OnInit {
   petId: string | null = null;
