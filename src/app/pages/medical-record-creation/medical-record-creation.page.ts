@@ -18,6 +18,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
+import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
@@ -90,15 +91,21 @@ export class MedicalRecordCreationPage {
       this.triggerFileInput();
     } else {
       // Normal device (iOS/Android)
-      const image = await Camera.getPhoto({
-        quality: 90,
-        allowEditing: false,
-        resultType: CameraResultType.Base64,
-        source: CameraSource.Prompt,
-      });
+      try {
+        const image = await Camera.getPhoto({
+          quality: 90,
+          allowEditing: false,
+          resultType: CameraResultType.Base64,
+          source: CameraSource.Prompt,
+          ...PHOTO_PROMPT_LABELS,
+        });
 
-      if (image.base64String) {
-        this.uploadedImage = `data:image/jpeg;base64,${image.base64String}`;
+        if (image.base64String) {
+          this.uploadedImage = `data:image/jpeg;base64,${image.base64String}`;
+        }
+      } catch (error) {
+        // Cancelling, denied access or no camera: the form stays as it was.
+        console.warn('No photo was added', error);
       }
     }
   }

@@ -8,6 +8,9 @@ import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { MedicalRecord } from '@models/medical-record.model';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
+import { Capacitor } from '@capacitor/core';
+import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
+import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 
 describe('MedicalRecordCreationPage', () => {
@@ -491,6 +494,110 @@ describe('MedicalRecordCreationPage', () => {
       expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
       expect(sentPayload().type).toBe(MedicalRecordTypes.SURGERY);
       expect(sentPayload().type as string).toBe('SURGERY');
+    });
+  });
+
+  describe('uploadPhoto', () => {
+    let getPhoto: jasmine.Spy;
+    let getPlatform: jasmine.Spy;
+
+    const thumbnail = () =>
+      host().querySelector<HTMLImageElement>('.photo-slot:not(.empty) img')?.getAttribute('src');
+    const emptySlot = () => host().querySelector('.photo-slot.empty');
+
+    beforeEach(() => {
+      // `Camera` is a plugin proxy that builds a new wrapper on every access, so a spy on it never
+      // runs. In the browser the proxy calls the web implementation, which can be spied on.
+      getPhoto = spyOn(CameraWeb.prototype, 'getPhoto').and.resolveTo({
+        base64String: 'abc123',
+        format: 'jpeg',
+        saved: false,
+      } as Photo);
+      getPlatform = spyOn(Capacitor, 'getPlatform').and.returnValue('ios');
+    });
+
+    it('should open the native chooser with the Spanish labels on a device', async () => {
+      await component.uploadPhoto();
+
+      expect(getPhoto).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          quality: 90,
+          allowEditing: false,
+          resultType: CameraResultType.Base64,
+          source: CameraSource.Prompt,
+          promptLabelHeader: 'Foto',
+          promptLabelPhoto: 'Elegir de la galería',
+          promptLabelPicture: 'Tomar foto',
+          promptLabelCancel: 'Cancelar',
+        }),
+      );
+    });
+
+    it('should replace the empty slot with the chosen photo', async () => {
+      await render();
+      expect(emptySlot()).not.toBeNull();
+
+      await component.uploadPhoto();
+      await render();
+
+      expect(component.uploadedImage).toBe('data:image/jpeg;base64,abc123');
+      expect(thumbnail()).toBe('data:image/jpeg;base64,abc123');
+      expect(emptySlot()).toBeNull();
+    });
+
+    it('should open the file input instead of the plugin on the web', async () => {
+      getPlatform.and.returnValue('web');
+      const click = spyOn(component.fileInput.nativeElement, 'click');
+
+      await component.uploadPhoto();
+
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(getPhoto).not.toHaveBeenCalled();
+    });
+
+    const rejections = [
+      'User cancelled photos app',
+      'User denied access to photos',
+      'Camera not available while running in Simulator',
+    ];
+
+    for (const message of rejections) {
+      it(`should keep the form as it was when no photo is added: ${message}`, async () => {
+        const warn = spyOn(console, 'warn');
+        const failure = new Error(message);
+        getPhoto.and.rejectWith(failure);
+        fillForm();
+        await render();
+
+        await expectAsync(component.uploadPhoto()).toBeResolved();
+        await render();
+
+        expect(component.uploadedImage).toBe('');
+        expect(thumbnail()).toBeUndefined();
+        expect(emptySlot()).not.toBeNull();
+        expect(component.selectedMedicalType).toBe(MedicalRecordTypes.CHECKUP);
+        expect(component.medicalRecord).toEqual({
+          title: 'Control anual',
+          description: 'Todo bien',
+          date: '2026-12-21T10:30:00',
+        });
+        expect(warn).toHaveBeenCalledOnceWith('No photo was added', failure);
+      });
+    }
+
+    it('should still save the record without a photo after one was not added', async () => {
+      spyOn(console, 'warn');
+      getPhoto.and.rejectWith(new Error('User denied access to photos'));
+      fillForm();
+
+      await component.uploadPhoto();
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().imageBase64).toBe('');
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/pet-details', '7'], {
+        state: { reload: true },
+      });
     });
   });
 });
