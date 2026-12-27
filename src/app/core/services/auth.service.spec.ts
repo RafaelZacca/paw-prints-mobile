@@ -18,6 +18,7 @@ import {
   parseSignInCallback,
 } from './auth.service';
 import { LoaderService } from './loader.service';
+import { SIGN_IN_NONCE_KEY, SignInNonceService } from './sign-in-nonce.service';
 import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -685,6 +686,114 @@ describe('AuthService.endSession', () => {
       }
     });
   }
+});
+
+describe('AuthService.loginWithGoogle', () => {
+  const signInUrl = `${environment.apiUrl}/auth/google`;
+  /** The shape the API accepts for a sign-in nonce. */
+  const apiNonce = /^[A-Za-z0-9_-]{22,128}$/;
+
+  let service: AuthService;
+  let open: jasmine.Spy;
+  let assign: jasmine.Spy;
+  let isNative: boolean;
+
+  const pendingNonce = async () => {
+    const { value } = await Preferences.get({ key: SIGN_IN_NONCE_KEY });
+    return value ? (JSON.parse(value) as { nonce: string }).nonce : null;
+  };
+  const nonceIn = (url: string) => new URLSearchParams(url.split('?')[1]).get('nonce') ?? '';
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: SIGN_IN_NONCE_KEY });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...ionicSpies().providers],
+    });
+    service = TestBed.inject(AuthService);
+    isNative = true;
+    open = jasmine.createSpy('open').and.resolveTo();
+    assign = jasmine.createSpy('assign');
+    (service as { browser: unknown }).browser = { open, close: () => Promise.resolve() };
+    (service as { capacitor: unknown }).capacitor = { isNativePlatform: () => isNative };
+    (service as { pageLocation: unknown }).pageLocation = { assign, replace: () => undefined };
+  });
+
+  afterEach(async () => {
+    await Preferences.remove({ key: SIGN_IN_NONCE_KEY });
+  });
+
+  it('should open the mobile sign-in with a fresh nonce on native, stored before leaving', async () => {
+    let storedWhenOpened = null as string | null;
+    open.and.callFake(async () => {
+      storedWhenOpened = await pendingNonce();
+    });
+
+    await service.loginWithGoogle();
+
+    expect(open).toHaveBeenCalledTimes(1);
+    const { url } = open.calls.mostRecent().args[0] as { url: string };
+    const nonce = nonceIn(url);
+    expect(url).toBe(`${signInUrl}?state=mobile&nonce=${nonce}`);
+    expect(nonce).toMatch(apiNonce);
+    expect(storedWhenOpened).toBe(nonce);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('should load the web sign-in with a fresh nonce on the web, stored before leaving', async () => {
+    isNative = false;
+    let storedWhenLeaving = null as string | null;
+    assign.and.callFake(() => {
+      storedWhenLeaving = localStorage.getItem(`CapacitorStorage.${SIGN_IN_NONCE_KEY}`);
+    });
+
+    await service.loginWithGoogle();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    const url = assign.calls.mostRecent().args[0] as string;
+    const nonce = nonceIn(url);
+    expect(url).toBe(`${signInUrl}?state=web&nonce=${nonce}`);
+    expect(nonce).toMatch(apiNonce);
+    expect(JSON.parse(storedWhenLeaving ?? '{}').nonce).toBe(nonce);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('should send a different nonce on every start', async () => {
+    await service.loginWithGoogle();
+    await service.loginWithGoogle();
+
+    const [first, second] = open.calls
+      .allArgs()
+      .map(([options]) => nonceIn((options as { url: string }).url));
+    expect(first).not.toBe(second);
+    expect(await pendingNonce()).toBe(second);
+  });
+
+  it('should not leave the app when the nonce cannot be stored', async () => {
+    const error = spyOn(console, 'error');
+    spyOn(TestBed.inject(SignInNonceService), 'start').and.rejectWith(new Error('no storage'));
+
+    await service.loginWithGoogle();
+
+    expect(open).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith('Google login error:', jasmine.any(Error));
+  });
+
+  it('should never log the sign-in URL or the nonce', async () => {
+    const spies = [spyOn(console, 'log'), spyOn(console, 'warn'), spyOn(console, 'error')];
+
+    await service.loginWithGoogle();
+    const nonce = (await pendingNonce()) as string;
+
+    for (const spy of spies) {
+      for (const args of spy.calls.allArgs()) {
+        for (const arg of args as unknown[]) {
+          expect(String(arg)).not.toContain(nonce);
+          expect(String(arg)).not.toContain(signInUrl);
+        }
+      }
+    }
+  });
 });
 
 describe('isTokenUsable', () => {

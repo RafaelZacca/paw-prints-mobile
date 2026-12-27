@@ -8,6 +8,7 @@ import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { LoaderService } from './loader.service';
+import { SignInNonceService } from './sign-in-nonce.service';
 import { UserService } from './user.service';
 
 /** How long the start-up session check waits for the API before giving up. */
@@ -88,14 +89,16 @@ export function isTokenUsable(token: string, now: number = Date.now()): boolean 
 export class AuthService {
   /** Capacitor plugin proxies, held as fields so specs can substitute them. */
   readonly app: Pick<typeof App, 'addListener'> = App;
-  readonly browser: Pick<typeof Browser, 'close'> = Browser;
+  readonly browser: Pick<typeof Browser, 'open' | 'close'> = Browser;
+  readonly capacitor: Pick<typeof Capacitor, 'isNativePlatform'> = Capacitor;
   /** The page's location, held as a field so specs can substitute it. */
-  readonly pageLocation: Pick<Location, 'replace'> = window.location;
+  readonly pageLocation: Pick<Location, 'replace' | 'assign'> = window.location;
 
   private userService = inject(UserService);
   private navCtrl = inject(NavController);
   private toastController = inject(ToastController);
   private loaderService = inject(LoaderService);
+  private signInNonce = inject(SignInNonceService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
   /** The last token endSession() was asked to end, so it ends each session once. */
   private endedSessionToken: string | null = null;
@@ -262,16 +265,20 @@ export class AuthService {
     this.pageLocation.replace(path);
   }
 
+  /**
+   * Starts Google sign-in through the API. A fresh nonce is stored before
+   * the app leaves for the sign-in page and sent along; the API returns it
+   * with the callback, which is only accepted when it matches.
+   */
   async loginWithGoogle() {
     try {
-      let loginUrl = `${environment.apiUrl}/auth/google`;
+      const nonce = await this.signInNonce.start();
+      const loginUrl = `${environment.apiUrl}/auth/google`;
 
-      if (Capacitor.isNativePlatform()) {
-        loginUrl += '?state=mobile';
-        await Browser.open({ url: loginUrl });
+      if (this.capacitor.isNativePlatform()) {
+        await this.browser.open({ url: `${loginUrl}?state=mobile&nonce=${nonce}` });
       } else {
-        loginUrl += '?state=web';
-        window.location.href = loginUrl;
+        this.pageLocation.assign(`${loginUrl}?state=web&nonce=${nonce}`);
       }
     } catch (error) {
       console.error('Google login error:', error);

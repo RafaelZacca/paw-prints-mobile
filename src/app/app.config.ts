@@ -10,6 +10,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { loadingInterceptor } from '@interceptors/loading.interceptor';
 import { authInterceptor } from '@interceptors/auth.interceptor';
 import { AuthService } from '@services/auth.service';
+import { SignInNonceService } from '@services/sign-in-nonce.service';
 
 import { routes } from './app.routes';
 
@@ -22,6 +23,9 @@ export const appConfig: ApplicationConfig = {
     // Handle sign-in deep links from app start, on every page.
     provideAppInitializer(() => {
       inject(AuthService).listenForDeepLink();
+      // A sign-in left unanswered past its lifetime doesn't outlive a restart.
+      // Not awaited, so start-up isn't held up by it.
+      inject(SignInNonceService).discardExpired();
     }),
   ],
 };
