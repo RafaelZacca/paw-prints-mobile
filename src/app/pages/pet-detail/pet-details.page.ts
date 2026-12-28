@@ -8,13 +8,15 @@ import { PetService } from '@services/pet.service';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
 import { getMedicalRecordTypeLabel } from '@shared/utils/medical-record.utils';
+import { parseCalendarDate } from '@shared/utils/calendar-date.utils';
+import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 
 @Component({
   selector: 'app-pet-details',
   templateUrl: './pet-details.page.html',
   styleUrls: ['./pet-details.page.scss'],
   standalone: true,
-  imports: [CommonModule, IonContent, IonButton, IonIcon],
+  imports: [CommonModule, IonContent, IonButton, IonIcon, CalendarDatePipe],
 })
 export class PetDetailsPage implements OnInit {
   petId: string | null = null;
@@ -63,7 +65,12 @@ export class PetDetailsPage implements OnInit {
   }
 
   private calculateAge(birthDateString: string): string {
-    const birthDate = new Date(birthDateString);
+    // Local midnight of the birth day, so the age is counted from the day as entered.
+    const birthDate = parseCalendarDate(birthDateString);
+    if (!birthDate) {
+      // Without a valid date there is no age to count.
+      return 'Recién nacido';
+    }
     const today = new Date();
     const diffYears = today.getFullYear() - birthDate.getFullYear();
     const diffMonths = today.getMonth() - birthDate.getMonth();

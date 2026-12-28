@@ -32,7 +32,7 @@
             <img *ngIf="petIcon.type === 'custom'" [src]="petIcon.value" class="custom-type-icon" />
           </ng-container>
 
-          <div class="birthdate">{{ pet.birthDate | date: 'MMMM d, yyyy' }}</div>
+          <div class="birthdate">{{ pet.birthDate | calendarDate: 'MMMM d, yyyy' }}</div>
           <div class="breed">{{ pet.breed }}</div>
         </div>
       </div>

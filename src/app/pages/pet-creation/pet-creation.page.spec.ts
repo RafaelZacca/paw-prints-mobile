@@ -35,10 +35,11 @@ describe('PetCreationPage', () => {
     };
   };
 
-  // The body a valid form sends: exactly the entered values, no userId.
+  // The body a valid form sends: exactly the entered values, no userId, and the picked day as
+  // a calendar date.
   const expectedBody = {
     name: 'Luna',
-    birthDate: '2020-01-15T00:00:00',
+    birthDate: '2020-01-15',
     location: 'Montevideo',
     gender: PetGenders.FEMALE,
     breed: 'Mestiza',
@@ -350,6 +351,66 @@ describe('PetCreationPage', () => {
     });
   });
 
+  describe('birth date', () => {
+    afterEach(() => httpTesting.verify());
+
+    const birthDateLabel = () =>
+      host()
+        .querySelector('ion-item:has(ion-icon[name="calendar-outline"]) ion-label')
+        ?.textContent?.trim();
+
+    for (const picked of ['2021-04-10T00:30:00', '2021-04-10T23:30:00']) {
+      it(`should send the pick ${picked} as 2021-04-10`, () => {
+        spyOn(console, 'log');
+        fillForm();
+        component.pet.birthDate = picked;
+
+        component.submitPet();
+
+        const req = httpTesting.expectOne(isPetPost);
+        expect(req.request.body.birthDate).toBe('2021-04-10');
+        req.flush(createdPet, { status: 201, statusText: 'Created' });
+      });
+    }
+
+    const labelCases: [string, string][] = [
+      ['2021-04-10T00:30:00', '10-04-2021'],
+      ['2021-04-10T23:30:00', '10-04-2021'],
+      ['2026-01-01T00:00:00', '01-01-2026'],
+      ['2026-01-31T23:59:00', '31-01-2026'],
+      ['2025-12-31T23:59:00', '31-12-2025'],
+    ];
+    for (const [picked, label] of labelCases) {
+      it(`should label the pick ${picked} as ${label}`, async () => {
+        component.pet.birthDate = picked;
+        await render();
+
+        expect(birthDateLabel()).toBe(label);
+      });
+    }
+
+    it('should show the placeholder while no date is picked', async () => {
+      await render();
+
+      expect(birthDateLabel()).toBe('Fecha de nacimiento');
+    });
+
+    it('should treat an unreadable date as missing and send nothing', async () => {
+      fillForm();
+      component.pet.birthDate = 'garbage';
+      await render();
+
+      expect(component.isFormValid).toBeFalse();
+      component.submitPet();
+      await render();
+
+      httpTesting.expectNone(isPetPost);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(markedFields()).toEqual(['birth-date']);
+      expect(birthDateLabel()).toBe('');
+    });
+  });
+
   describe('while saving', () => {
     afterEach(() => httpTesting.verify());
 
@@ -442,7 +503,11 @@ describe('PetCreationPage', () => {
         expect(toast.present).toHaveBeenCalledTimes(1);
         expect(router.navigate).not.toHaveBeenCalled();
         expect(component.selectedType).toBe(PetTypes.DOG);
-        expect({ ...component.pet, type: component.selectedType }).toEqual(expectedBody);
+        // The form keeps the picker's value; only the request carries the bare date.
+        expect({ ...component.pet, type: component.selectedType }).toEqual({
+          ...expectedBody,
+          birthDate: '2020-01-15T00:00:00',
+        });
         expect(component.uploadedImages).toEqual(['data:image/jpeg;base64,AAAA']);
         expect(component.isSubmitting).toBeFalse();
         expect(submitBtn().disabled).toBeFalse();

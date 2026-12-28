@@ -26,6 +26,8 @@ import { CreatePetDto } from '@shared/dtos/create-pet.dto';
 import { Pet } from '@models/pet.model';
 import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
+import { toCalendarDate } from '@shared/utils/calendar-date.utils';
+import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 
 @Component({
   selector: 'app-pet-creation',
@@ -45,6 +47,7 @@ import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blan
     IonModal,
     IonDatetime,
     NotBlankValidatorDirective,
+    CalendarDatePipe,
   ],
 })
 export class PetCreationPage {
@@ -186,7 +189,7 @@ export class PetCreationPage {
     return (
       this.selectedType !== null &&
       !isBlank(this.pet.name) &&
-      !isBlank(this.pet.birthDate) &&
+      toCalendarDate(this.pet.birthDate) !== null &&
       !isBlank(this.pet.location) &&
       !isBlank(this.pet.gender) &&
       !isBlank(this.pet.breed) &&
@@ -203,7 +206,7 @@ export class PetCreationPage {
   }
 
   get isBirthDateMissing(): boolean {
-    return this.birthDateTouched && isBlank(this.pet.birthDate);
+    return this.birthDateTouched && toCalendarDate(this.pet.birthDate) === null;
   }
 
   get isNameMissing(): boolean {
@@ -230,7 +233,8 @@ export class PetCreationPage {
     }
 
     const type = this.selectedType;
-    if (!this.isFormValid || type === null) {
+    const birthDate = toCalendarDate(this.pet.birthDate);
+    if (!this.isFormValid || type === null || birthDate === null) {
       this.markRequiredFieldsAsTouched();
       return;
     }
@@ -240,7 +244,7 @@ export class PetCreationPage {
     const pet$ = this.createdPet
       ? of(this.createdPet)
       : this.petService
-          .createPet({ ...this.pet, type } satisfies CreatePetDto)
+          .createPet({ ...this.pet, birthDate, type } satisfies CreatePetDto)
           .pipe(tap((pet) => (this.createdPet = pet)));
 
     pet$.pipe(switchMap((pet) => this.uploadPendingImages(pet))).subscribe({

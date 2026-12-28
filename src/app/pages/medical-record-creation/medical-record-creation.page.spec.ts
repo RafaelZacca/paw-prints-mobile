@@ -163,7 +163,7 @@ describe('MedicalRecordCreationPage', () => {
       type: MedicalRecordTypes.CHECKUP,
       description: 'Todo bien',
       imageBase64: 'data:image/jpeg;base64,AAAA',
-      date: '2026-12-21T10:30:00',
+      date: '2026-12-21',
     });
   });
 
@@ -344,6 +344,62 @@ describe('MedicalRecordCreationPage', () => {
       expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
       expect(sentPayload().imageBase64).toBe('');
       expect(markedFields()).toEqual([]);
+    });
+  });
+
+  describe('record date', () => {
+    const dateLabel = () =>
+      host()
+        .querySelector('ion-item:has(ion-icon[name="calendar-outline"]) ion-label')
+        ?.textContent?.trim();
+
+    for (const picked of ['2026-01-10T00:30:00', '2026-01-10T23:30:00']) {
+      it(`should send the pick ${picked} as 2026-01-10`, () => {
+        fillForm();
+        component.medicalRecord.date = picked;
+
+        component.submitMedicalRecord();
+
+        expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+        expect(sentPayload().date).toBe('2026-01-10');
+      });
+    }
+
+    const labelCases: [string, string][] = [
+      ['2026-01-10T00:30:00', '10-01-2026'],
+      ['2026-01-10T23:30:00', '10-01-2026'],
+      ['2026-01-01T00:00:00', '01-01-2026'],
+      ['2026-01-31T23:59:00', '31-01-2026'],
+      ['2025-12-31T23:59:00', '31-12-2025'],
+    ];
+    for (const [picked, label] of labelCases) {
+      it(`should label the pick ${picked} as ${label}`, async () => {
+        component.medicalRecord.date = picked;
+        await render();
+
+        expect(dateLabel()).toBe(label);
+      });
+    }
+
+    it('should show the placeholder while no date is picked', async () => {
+      await render();
+
+      expect(dateLabel()).toBe('Fecha de registro');
+    });
+
+    it('should treat an unreadable date as missing and send nothing', async () => {
+      fillForm();
+      component.medicalRecord.date = 'garbage';
+      await render();
+
+      expect(component.isFormValid).toBeFalse();
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(markedFields()).toEqual(['date']);
+      expect(dateLabel()).toBe('');
     });
   });
 

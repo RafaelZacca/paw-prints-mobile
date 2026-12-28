@@ -37,7 +37,7 @@
       <!-- Birthdate -->
       <ion-item lines="none" class="custom-item" (click)="openDatePicker()">
         <ion-icon slot="start" name="calendar-outline" class="input-icon"></ion-icon>
-        <ion-label>{{ pet.birthDate ? (pet.birthDate | date: 'dd-MM-yyyy') : 'Fecha de nacimiento'
+        <ion-label>{{ pet.birthDate ? (pet.birthDate | calendarDate: 'dd-MM-yyyy') : 'Fecha de nacimiento'
           }}</ion-label>
       </ion-item>
       <div class="field-error" id="birth-date-error" *ngIf="isBirthDateMissing">Campo obligatorio</div>
