@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonContent } from '@ionic/angular/standalone';
 
@@ -9,8 +9,6 @@ import { IonContent } from '@ionic/angular/standalone';
   standalone: true,
   imports: [IonContent, CommonModule],
 })
-export class InformationPage implements OnInit {
+export class InformationPage {
   constructor() {}
-
-  ngOnInit() {}
 }
