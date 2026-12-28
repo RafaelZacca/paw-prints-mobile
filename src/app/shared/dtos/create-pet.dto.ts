@@ -1,6 +1,5 @@
 export type CreatePetDto = {
   type: string | null;
-  userId: string;
   name: string;
   birthDate: string;
   location: string;

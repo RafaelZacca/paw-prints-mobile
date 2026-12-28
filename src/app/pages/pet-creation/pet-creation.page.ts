@@ -20,7 +20,6 @@ import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { Capacitor } from '@capacitor/core';
-import { UserService } from '@services/user.service';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
 
 @Component({
@@ -106,7 +105,6 @@ export class PetCreationPage {
     private petService: PetService,
     private router: Router,
     private location: Location,
-    private userService: UserService,
   ) {}
 
   selectPetType(type: string) {
@@ -156,31 +154,18 @@ export class PetCreationPage {
   }
 
   submitPet() {
-    this.userService.getProfile().subscribe({
-      next: (user) => {
-        if (!user) {
-          console.error('User not found');
-          return;
-        }
+    const petPayload: CreatePetDto = {
+      ...this.pet,
+      type: this.selectedType,
+    };
 
-        const petPayload: CreatePetDto = {
-          ...this.pet,
-          type: this.selectedType,
-          userId: user.id,
-        };
-
-        this.petService.createPetWithImages(petPayload, this.uploadedImages).subscribe({
-          next: (createdPet) => {
-            console.log('Pet and images created!', createdPet);
-            this.router.navigate(['/tabs/home']);
-          },
-          error: (error) => {
-            console.error('Error creating pet and images', error);
-          },
-        });
+    this.petService.createPetWithImages(petPayload, this.uploadedImages).subscribe({
+      next: (createdPet) => {
+        console.log('Pet and images created!', createdPet);
+        this.router.navigate(['/tabs/home']);
       },
-      error: (err) => {
-        console.error('Error fetching user profile', err);
+      error: (error) => {
+        console.error('Error creating pet and images', error);
       },
     });
   }

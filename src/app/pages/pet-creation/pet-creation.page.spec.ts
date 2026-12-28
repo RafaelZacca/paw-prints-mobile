@@ -8,8 +8,6 @@ import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { of } from 'rxjs';
 import { PetService } from '@services/pet.service';
-import { UserService } from '@services/user.service';
-import { User } from '@models/user.model';
 import { Pet } from '@models/pet.model';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetCreationPage } from './pet-creation.page';
@@ -149,9 +147,6 @@ describe('PetCreationPage', () => {
       spyOn(console, 'warn');
       spyOn(console, 'log');
       getPhoto.and.rejectWith(new Error('User denied access to photos'));
-      spyOn(TestBed.inject(UserService), 'getProfile').and.returnValue(
-        of({ id: 'user-1' } as User),
-      );
       const createPetWithImages = spyOn(
         TestBed.inject(PetService),
         'createPetWithImages',
@@ -171,7 +166,6 @@ describe('PetCreationPage', () => {
           breed: 'Mestiza',
           description: '',
           type: PetTypes.DOG,
-          userId: 'user-1',
         },
         [],
       );
