@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
 
@@ -12,6 +16,7 @@ import { expiredJwt, usableJwt } from './core/testing/jwt';
 
 describe('app routes', () => {
   const storageKey = 'CapacitorStorage.access_token';
+  const sessionCheckUrl = `${environment.apiUrl}/users/me`;
 
   let router: Router;
   let httpTesting: HttpTestingController;
@@ -33,6 +38,21 @@ describe('app routes', () => {
   afterEach(() => {
     localStorage.removeItem(storageKey);
   });
+
+  // The guard reads the stored session before it sends the check, which can take more than
+  // one timer turn. Waits for the request (every 10 ms, for up to a second); if it never
+  // comes, fails with expectOne's message.
+  const sessionCheck = async (): Promise<TestRequest> => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const requests = httpTesting.match(sessionCheckUrl);
+      if (requests.length > 0) {
+        expect(requests.length).withContext('session checks sent').toBe(1);
+        return requests[0];
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return httpTesting.expectOne(sessionCheckUrl);
+  };
 
   it('should open the login page at the start URL', async () => {
     expect(await router.navigateByUrl('/')).toBeTrue();
@@ -98,9 +118,7 @@ describe('app routes', () => {
       localStorage.setItem(storageKey, usableJwt());
 
       const navigation = router.navigateByUrl(url);
-      // Let the guard read storage and send the session check.
-      await new Promise((resolve) => setTimeout(resolve));
-      httpTesting.expectOne(`${environment.apiUrl}/users/me`).flush({ id: 1 });
+      (await sessionCheck()).flush({ id: 1 });
       await navigation;
 
       expect(router.url).toBe('/tabs/home');
@@ -112,10 +130,10 @@ describe('app routes', () => {
     localStorage.setItem(storageKey, usableJwt());
 
     const navigation = router.navigateByUrl('/login');
-    await new Promise((resolve) => setTimeout(resolve));
-    httpTesting
-      .expectOne(`${environment.apiUrl}/users/me`)
-      .flush({ message: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    (await sessionCheck()).flush(
+      { message: 'Unauthorized' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
     await navigation;
 
     expect(router.url).toBe('/login');

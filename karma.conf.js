@@ -29,7 +29,9 @@ module.exports = function (config) {
       subdir: '.',
       reporters: [
         { type: 'html' },
-        { type: 'text-summary' }
+        { type: 'text-summary' },
+        // Read by the CI coverage check (.github/scripts/coverage-compare.js).
+        { type: 'json-summary' }
       ]
     },
     reporters: ['progress', 'kjhtml'],

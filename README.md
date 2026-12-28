@@ -1,5 +1,7 @@
 # 🐾 Paw Prints App
 
+[![CI](https://github.com/RafaelZacca/paw-prints-mobile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RafaelZacca/paw-prints-mobile/actions/workflows/ci.yml)
+
 An **Ionic Angular** mobile and web application designed to manage pets and their medical history, powered by a clean and modern UI.
 
 Built to work seamlessly across **iOS**, **Android**, and **web**.
@@ -103,6 +105,18 @@ npx cap open ios
 ```
 
 > To refresh only the iOS pods: `cd ios/App && bundle exec pod install`.
+
+## 🧪 Tests and CI
+
+```bash
+npx ng lint --max-warnings=0                                              # lint, check only
+npx ng test --configuration=ci --browsers=ChromeHeadless --code-coverage  # unit tests, one headless run, with coverage
+npm test                                                                  # unit tests in Chrome, re-run on every change
+```
+
+CI runs lint (no warnings allowed), the unit tests in headless Chrome with coverage and the production build on every pull request into `main` and on every push to `main`.
+
+On a pull request, CI also checks out the base branch in the same run, measures its coverage with the same command and the pull request's `karma.conf.js`, and fails if line, statement, branch or function coverage drops by more than 0.1 percentage points ([`.github/scripts/coverage-compare.js`](.github/scripts/coverage-compare.js)). The check uses the exact counts, so its numbers can differ in the last decimal from Karma's own summary. On `main` it only prints the four numbers. Coverage counts the files the specs load: untested code added to them lowers the numbers, and a new file that no spec imports is not counted.
 
 ## 🔐 Authentication
 
