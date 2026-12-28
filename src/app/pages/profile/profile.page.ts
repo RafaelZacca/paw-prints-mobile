@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
 import { IonContent, IonIcon } from '@ionic/angular/standalone';
 import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
@@ -11,13 +11,14 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [IonIcon, IonContent, CommonModule],
 })
-export class ProfilePage implements OnInit {
+export class ProfilePage {
   public user: User | undefined = undefined;
   public defaultAvatar = 'assets/images/default-avatar.png';
 
   constructor(private userService: UserService) {}
 
-  ngOnInit() {
+  /** Runs on every entry to the tab, the first included. */
+  ionViewWillEnter() {
     this.loadProfile();
   }
 

@@ -35,6 +35,16 @@ describe('ProfilePage', () => {
     component = fixture.componentInstance;
   });
 
+  /** Enters the tab as Ionic does. Karma doesn't fire Ionic lifecycle hooks. */
+  const enter = () => {
+    component.ionViewWillEnter();
+    fixture.detectChanges();
+  };
+
+  const text = (): string => fixture.nativeElement.textContent;
+  const petCount = (): string | undefined =>
+    fixture.nativeElement.querySelector('.info-item:last-child span')?.textContent.trim();
+
   afterEach(() => {
     localStorage.removeItem(storageKey);
   });
@@ -51,7 +61,7 @@ describe('ProfilePage', () => {
       spyOn(console, 'error');
       userService.getProfile.and.returnValue(throwError(() => new HttpErrorResponse({ status })));
 
-      expect(() => fixture.detectChanges()).not.toThrow();
+      expect(() => enter()).not.toThrow();
       // Let any asynchronous storage change happen before checking.
       await new Promise((resolve) => setTimeout(resolve));
 
@@ -63,13 +73,13 @@ describe('ProfilePage', () => {
   }
 
   it('should show the user and stay signed in when the profile loads', () => {
-    fixture.detectChanges();
+    enter();
 
     expect(component.user).toEqual(user);
   });
 
   it('should show the default avatar, which loads, when the profile has no image', async () => {
-    fixture.detectChanges();
+    enter();
     const img: HTMLImageElement = fixture.nativeElement.querySelector('.profile-picture img');
 
     expect(img.getAttribute('src')).toBe('assets/images/default-avatar.png');
@@ -87,9 +97,40 @@ describe('ProfilePage', () => {
     const image = 'https://example.test/me.png';
     userService.getProfile.and.returnValue(of({ ...user, image }));
 
-    fixture.detectChanges();
+    enter();
     const img: HTMLImageElement = fixture.nativeElement.querySelector('.profile-picture img');
 
     expect(img.getAttribute('src')).toBe(image);
+  });
+
+  it('should load the profile again on every entry and show the new pet count', () => {
+    userService.getProfile.and.returnValues(of(user), of({ ...user, petQuantity: 3 }));
+
+    enter();
+    expect(petCount()).toBe('1');
+
+    enter();
+
+    expect(userService.getProfile).toHaveBeenCalledTimes(2);
+    expect(petCount()).toBe('3');
+  });
+
+  it('should keep the shown profile when a refresh on entry fails', () => {
+    spyOn(console, 'error');
+    userService.getProfile.and.returnValues(
+      of(user),
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+
+    enter();
+    enter();
+
+    expect(userService.getProfile).toHaveBeenCalledTimes(2);
+    expect(component.user).toEqual(user);
+    expect(text()).toContain(user.email);
+    expect(console.error).toHaveBeenCalledWith(
+      'Failed to load profile',
+      jasmine.any(HttpErrorResponse),
+    );
   });
 });
