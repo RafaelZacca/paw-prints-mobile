@@ -1,7 +1,8 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { NavController } from '@ionic/angular/standalone';
-import { Preferences } from '@capacitor/preferences';
+import { firstValueFrom } from 'rxjs';
+import { AuthService, readSignInCallback } from '@services/auth.service';
 
 @Component({
   selector: 'app-callback',
@@ -12,22 +13,20 @@ export class CallbackPage implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private navCtrl: NavController,
+    private authService: AuthService,
   ) {}
 
   async ngOnInit() {
-    this.route.queryParams.subscribe(async (params) => {
-      const token = params['token'];
+    const params = await firstValueFrom(this.route.queryParamMap);
 
-      if (token) {
-        await Preferences.set({ key: 'access_token', value: token });
-
-        // Home becomes the root and replaces the callback entry in history,
-        // so back from home never returns to the callback.
-        this.navCtrl.navigateRoot('/tabs/home', { replaceUrl: true });
-      } else {
-        console.error('No token found in callback');
-        this.navCtrl.navigateRoot('/login', { replaceUrl: true });
-      }
-    });
+    // The next page becomes the root and replaces the callback entry in
+    // history, so back never returns to the callback and its token.
+    if (await this.authService.acceptSignIn(readSignInCallback(params))) {
+      this.navCtrl.navigateRoot('/tabs/home', { replaceUrl: true });
+    } else {
+      // The rejection is already explained by a toast. A signed-in user is
+      // sent on from login to home by the guest guard.
+      this.navCtrl.navigateRoot('/login', { replaceUrl: true });
+    }
   }
 }
