@@ -24,7 +24,10 @@ describe('DatePickerSheetComponent', () => {
     throw new Error(`Timed out waiting for ${what}`);
   };
 
-  const modal = () => document.querySelector('ion-modal.date-picker-sheet') as HTMLIonModalElement;
+  // This fixture's own sheet, kept from creation: sheets from other specs may still be in the
+  // document, and Ionic may move a presented sheet out of the fixture.
+  let sheet: HTMLIonModalElement;
+  const modal = () => sheet;
   const datetime = () => modal()?.querySelector('ion-datetime') as HTMLIonDatetimeElement | null;
   const isPresented = () => presented;
 
@@ -61,26 +64,30 @@ describe('DatePickerSheetComponent', () => {
     emitted = [];
     closedCount = 0;
     presented = false;
-    document.addEventListener('ionModalDidPresent', onPresent);
-    document.addEventListener('ionModalDidDismiss', onDismiss);
     component.valueChange.subscribe((value) => emitted.push(value));
     component.closed.subscribe(() => closedCount++);
     fixture.detectChanges();
+    sheet = fixture.nativeElement.querySelector('ion-modal');
+    modal().addEventListener('ionModalDidPresent', onPresent);
+    modal().addEventListener('ionModalDidDismiss', onDismiss);
   });
 
   afterEach(async () => {
     if (isPresented()) {
       await modal().dismiss();
     }
-    document.removeEventListener('ionModalDidPresent', onPresent);
-    document.removeEventListener('ionModalDidDismiss', onDismiss);
+    modal().removeEventListener('ionModalDidPresent', onPresent);
+    modal().removeEventListener('ionModalDidDismiss', onDismiss);
+    // Wherever Ionic put it, the sheet leaves the document with its fixture.
+    sheet.remove();
   });
 
   it('should render a closed sheet with a full-height breakpoint', async () => {
     await customElements.whenDefined('ion-modal');
     const el = modal();
 
-    expect(el).withContext('ion-modal.date-picker-sheet').not.toBeNull();
+    expect(el).withContext('ion-modal').not.toBeNull();
+    expect(el.classList).toContain('date-picker-sheet');
     expect(el.breakpoints).toEqual([0, 1]);
     expect(el.initialBreakpoint).toBe(1);
     expect(isPresented()).toBeFalse();
