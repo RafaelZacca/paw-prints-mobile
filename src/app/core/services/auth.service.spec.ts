@@ -1048,6 +1048,28 @@ describe('AuthService.signOut', () => {
     expect(spies.toastController.create).not.toHaveBeenCalled();
   });
 
+  it('should keep a 401 silent when it arrives while the token is still being removed', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+    // Hold the token removal open, so the 401 is reported while the token is still stored.
+    let releaseRemoval!: () => void;
+    const held = new Promise<void>((resolve) => (releaseRemoval = resolve));
+    const removal = held.then(() => Preferences.remove({ key: 'access_token' }));
+    spyOn(
+      service as unknown as { clearSession: () => Promise<void> },
+      'clearSession',
+    ).and.returnValue(removal);
+
+    const signingOut = service.signOut();
+    const ending = service.endSession(token);
+    releaseRemoval();
+    await Promise.all([signingOut, ending]);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+  });
+
   it('should still end a later session the API rejects, and say so once', async () => {
     await Preferences.set({ key: 'access_token', value: usableJwt() });
     await service.signOut();
