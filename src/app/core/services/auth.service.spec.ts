@@ -14,11 +14,18 @@ import {
   SESSION_CHECK,
   SESSION_CHECK_TIMEOUT_MS,
   SESSION_ENDED_MESSAGE,
+  SIGN_IN_REJECTED_MESSAGE,
   isTokenUsable,
   parseSignInCallback,
+  readSignInCallback,
 } from './auth.service';
 import { LoaderService } from './loader.service';
-import { SIGN_IN_NONCE_KEY, SignInNonceService } from './sign-in-nonce.service';
+import {
+  SIGN_IN_NONCE_KEY,
+  SIGN_IN_NONCE_TTL_MS,
+  SignInNonceService,
+  createSignInNonce,
+} from './sign-in-nonce.service';
 import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -44,24 +51,38 @@ const ionicSpies = () => {
 
 describe('AuthService', () => {
   let service: AuthService;
+  let spies: ReturnType<typeof ionicSpies>;
   let redirectTo: jasmine.Spy;
   let closeBrowser: jasmine.Spy;
 
   const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+  const pendingEntry = async () => (await Preferences.get({ key: SIGN_IN_NONCE_KEY })).value;
+  const startSignIn = () => TestBed.inject(SignInNonceService).start();
+  const callbackLink = (token: string, nonce: string) =>
+    `pawprints://callback?token=${token}&nonce=${nonce}`;
 
-  beforeEach(async () => {
-    await Preferences.remove({ key: 'access_token' });
+  /** A fresh service, also used to simulate an app restart over the same storage. */
+  const setUp = () => {
+    TestBed.resetTestingModule();
+    spies = ionicSpies();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), ...ionicSpies().providers],
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...spies.providers],
     });
     service = TestBed.inject(AuthService);
     redirectTo = spyOn(service, 'redirectTo');
     closeBrowser = jasmine.createSpy('close').and.resolveTo();
     (service as { browser: unknown }).browser = { close: closeBrowser };
+  };
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    await Preferences.remove({ key: SIGN_IN_NONCE_KEY });
+    setUp();
   });
 
   afterEach(async () => {
     await Preferences.remove({ key: 'access_token' });
+    await Preferences.remove({ key: SIGN_IN_NONCE_KEY });
   });
 
   it('should be created', () => {
@@ -85,28 +106,33 @@ describe('AuthService', () => {
       .createSpy('addListener')
       .and.resolveTo({ remove: () => Promise.resolve() });
     (service as { app: unknown }).app = { addListener };
+    const nonce = await startSignIn();
 
     await service.listenForDeepLink();
     const listener = addListener.calls.mostRecent().args[1] as (event: {
       url: string;
     }) => Promise<void>;
-    await listener({ url: 'pawprints://callback?token=from-listener' });
+    await listener({ url: callbackLink('from-listener', nonce) });
 
     expect(await storedToken()).toBe('from-listener');
     expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
   });
 
-  it('should store the token, close the browser and load home for a callback link', async () => {
-    await service.handleDeepLink('pawprints://callback?token=first');
+  it('should store the token, close the browser, load home and use up the nonce for a callback that answers the sign-in', async () => {
+    const nonce = await startSignIn();
+
+    await service.handleDeepLink(callbackLink('first', nonce));
 
     expect(await storedToken()).toBe('first');
     expect(closeBrowser).toHaveBeenCalled();
     expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
+    expect(await pendingEntry()).toBeNull();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
   });
 
-  it('should handle every callback link, not only the first', async () => {
-    await service.handleDeepLink('pawprints://callback?token=first');
-    await service.handleDeepLink('pawprints://callback?token=second');
+  it('should accept every sign-in the user starts, not only the first', async () => {
+    await service.handleDeepLink(callbackLink('first', await startSignIn()));
+    await service.handleDeepLink(callbackLink('second', await startSignIn()));
 
     expect(await storedToken()).toBe('second');
     expect(redirectTo).toHaveBeenCalledTimes(2);
@@ -115,37 +141,74 @@ describe('AuthService', () => {
   it('should still redirect when there is no browser to close', async () => {
     closeBrowser.and.rejectWith(new Error('No active window to close!'));
 
-    await service.handleDeepLink('pawprints://callback?token=abc');
+    await service.handleDeepLink(callbackLink('abc', await startSignIn()));
 
     expect(await storedToken()).toBe('abc');
     expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
   });
 
-  it('should leave the session alone for a callback without a token', async () => {
-    await service.handleDeepLink('pawprints://callback');
-    await service.handleDeepLink('pawprints://callback?token=');
+  it('should accept the callback with a trailing slash or an uppercase scheme and host', async () => {
+    await service.handleDeepLink(`pawprints://callback/?token=slash&nonce=${await startSignIn()}`);
+    expect(await storedToken()).toBe('slash');
 
-    expect(await storedToken()).toBeNull();
+    await service.handleDeepLink(`PawPrints://CALLBACK?token=upper&nonce=${await startSignIn()}`);
+    expect(await storedToken()).toBe('upper');
+    expect(redirectTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('should close the sign-in browser for a rejected callback too', async () => {
+    spyOn(console, 'warn');
+    await startSignIn();
+
+    await service.handleDeepLink('pawprints://callback?token=abc');
+
+    expect(closeBrowser).toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
   });
 
-  it('should accept the callback with a trailing slash', async () => {
-    await service.handleDeepLink('pawprints://callback/?token=slash');
+  it('should accept the real callback after a bad link', async () => {
+    spyOn(console, 'warn');
+    const nonce = await startSignIn();
 
-    expect(await storedToken()).toBe('slash');
+    await service.handleDeepLink(callbackLink('forged', createSignInNonce()));
+    await service.handleDeepLink(callbackLink('real', nonce));
+
+    expect(await storedToken()).toBe('real');
     expect(redirectTo).toHaveBeenCalledOnceWith('/tabs/home');
+    expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should reject the callback when the token cannot be stored', async () => {
+    spyOn(console, 'warn');
+    const nonce = await startSignIn();
+    spyOn(Storage.prototype, 'setItem').and.throwError('storage unavailable');
+
+    await service.handleDeepLink(callbackLink('abc', nonce));
+
+    expect(await storedToken()).toBeNull();
+    expect(redirectTo).not.toHaveBeenCalled();
+    expect(spies.toastController.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should say that sign-in failed in the app voice', () => {
+    expect(SIGN_IN_REJECTED_MESSAGE).toBe('No pudimos iniciar tu sesión. Inténtalo de nuevo.');
   });
 
   it('should ignore look-alike links that only start like the callback', async () => {
-    await service.handleDeepLink('pawprints://callbackevil?token=abc');
-    await service.handleDeepLink('pawprints://callback.evil.com?token=abc');
-    await service.handleDeepLink('pawprints://callback/extra?token=abc');
-    await service.handleDeepLink('pawprints:callback?token=abc');
-    await service.handleDeepLink('evil://callback?token=abc');
+    const nonce = await startSignIn();
+    const entry = await pendingEntry();
+
+    await service.handleDeepLink(`pawprints://callbackevil?token=abc&nonce=${nonce}`);
+    await service.handleDeepLink(`pawprints://callback.evil.com?token=abc&nonce=${nonce}`);
+    await service.handleDeepLink(`pawprints://callback/extra?token=abc&nonce=${nonce}`);
+    await service.handleDeepLink(`pawprints:callback?token=abc&nonce=${nonce}`);
+    await service.handleDeepLink(`evil://callback?token=abc&nonce=${nonce}`);
 
     expect(await storedToken()).toBeNull();
+    expect(await pendingEntry()).toBe(entry);
     expect(closeBrowser).not.toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
   });
 
   it('should ignore a malformed link without throwing or logging it', async () => {
@@ -168,6 +231,7 @@ describe('AuthService', () => {
     expect(await storedToken()).toBeNull();
     expect(closeBrowser).not.toHaveBeenCalled();
     expect(redirectTo).not.toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
   });
 
   it('should replace the login entry in history when it opens home after sign-in', async () => {
@@ -175,14 +239,221 @@ describe('AuthService', () => {
     (service as { pageLocation: unknown }).pageLocation = { replace };
     redirectTo.and.callThrough();
 
-    await service.handleDeepLink('pawprints://callback?token=fresh-jwt');
+    await service.handleDeepLink(callbackLink('fresh-jwt', await startSignIn()));
 
     expect(replace).toHaveBeenCalledOnceWith('/tabs/home');
+  });
+
+  describe('callbacks that do not answer the pending sign-in', () => {
+    const token = 'callback-token';
+    const start = Date.UTC(2026, 0, 1);
+
+    let logSpies: jasmine.Spy[];
+
+    const safeStringify = (value: unknown): string => {
+      try {
+        return JSON.stringify(value) ?? '';
+      } catch {
+        return '';
+      }
+    };
+
+    /** Every argument passed to console.log, console.warn or console.error, as text. */
+    const loggedText = (): string[] => {
+      const texts: string[] = [];
+      for (const spy of logSpies) {
+        for (const args of spy.calls.allArgs()) {
+          for (const arg of args as unknown[]) {
+            texts.push(typeof arg === 'string' ? arg : `${safeStringify(arg)} ${String(arg)}`);
+          }
+        }
+      }
+      return texts;
+    };
+
+    const oneCharOff = (nonce: string) => (nonce[0] === 'A' ? 'B' : 'A') + nonce.slice(1);
+    const flippedCase = (nonce: string) =>
+      nonce.replace(/[a-z]/i, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+
+    /**
+     * Each case prepares its situation and returns the link to open.
+     * keepsPending: a pending sign-in must survive the rejected link.
+     */
+    const cases: { name: string; keepsPending: boolean; prepare: () => Promise<string> }[] = [
+      {
+        name: 'carries no nonce',
+        keepsPending: true,
+        prepare: async () => {
+          await startSignIn();
+          return `pawprints://callback?token=${token}`;
+        },
+      },
+      {
+        name: 'carries an empty nonce',
+        keepsPending: true,
+        prepare: async () => {
+          await startSignIn();
+          return `pawprints://callback?token=${token}&nonce=`;
+        },
+      },
+      {
+        name: 'carries a different nonce',
+        keepsPending: true,
+        prepare: async () => {
+          await startSignIn();
+          return callbackLink(token, createSignInNonce());
+        },
+      },
+      {
+        name: 'carries a nonce one character off',
+        keepsPending: true,
+        prepare: async () => callbackLink(token, oneCharOff(await startSignIn())),
+      },
+      {
+        name: 'carries a nonce that differs only by case',
+        keepsPending: true,
+        prepare: async () => callbackLink(token, flippedCase(await startSignIn())),
+      },
+      {
+        name: 'repeats the nonce',
+        keepsPending: true,
+        prepare: async () => {
+          const nonce = await startSignIn();
+          return `${callbackLink(token, nonce)}&nonce=${nonce}`;
+        },
+      },
+      {
+        name: 'arrives while no sign-in is pending',
+        keepsPending: false,
+        prepare: async () => callbackLink(token, createSignInNonce()),
+      },
+      {
+        name: 'carries the right nonce but no token',
+        keepsPending: true,
+        prepare: async () => `pawprints://callback?nonce=${await startSignIn()}`,
+      },
+      {
+        name: 'carries the right nonce and an empty token',
+        keepsPending: true,
+        prepare: async () => `pawprints://callback?token=&nonce=${await startSignIn()}`,
+      },
+      {
+        name: 'replays a callback that was already accepted',
+        keepsPending: false,
+        prepare: async () => {
+          const link = callbackLink(token, await startSignIn());
+          await service.handleDeepLink(link);
+          return link;
+        },
+      },
+      {
+        name: 'replays an accepted callback after the session ended',
+        keepsPending: false,
+        prepare: async () => {
+          const link = callbackLink(token, await startSignIn());
+          await service.handleDeepLink(link);
+          await service.endSession(token);
+          return link;
+        },
+      },
+      {
+        name: 'replays an accepted callback after the app restarted',
+        keepsPending: false,
+        prepare: async () => {
+          const link = callbackLink(token, await startSignIn());
+          await service.handleDeepLink(link);
+          setUp();
+          return link;
+        },
+      },
+      {
+        name: 'answers an earlier sign-in after a new one started',
+        keepsPending: true,
+        prepare: async () => {
+          const earlier = await startSignIn();
+          await startSignIn();
+          return callbackLink(token, earlier);
+        },
+      },
+      {
+        name: 'arrives 10 minutes after sign-in started',
+        keepsPending: false,
+        prepare: async () => {
+          const nonce = await startSignIn();
+          jasmine.clock().tick(SIGN_IN_NONCE_TTL_MS);
+          return callbackLink(token, nonce);
+        },
+      },
+    ];
+
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(start));
+      logSpies = [spyOn(console, 'log'), spyOn(console, 'warn'), spyOn(console, 'error')];
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    for (const signedIn of [false, true]) {
+      for (const { name, keepsPending, prepare } of cases) {
+        it(`should reject a callback that ${name}${signedIn ? ', keeping the current session' : ''}`, async () => {
+          if (signedIn) {
+            await Preferences.set({ key: 'access_token', value: usableJwt() });
+          }
+          const link = await prepare();
+          const tokenBefore = await storedToken();
+          const entryBefore = await pendingEntry();
+          const pendingNonce = entryBefore
+            ? (JSON.parse(entryBefore) as { nonce: string }).nonce
+            : '';
+          redirectTo.calls.reset();
+          spies.toastController.create.calls.reset();
+          spies.navCtrl.navigateRoot.calls.reset();
+
+          await service.handleDeepLink(link);
+
+          expect(await storedToken()).toBe(tokenBefore);
+          expect(redirectTo).not.toHaveBeenCalled();
+          expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+          expect(spies.toastController.create).toHaveBeenCalledOnceWith({
+            message: SIGN_IN_REJECTED_MESSAGE,
+            duration: 3000,
+            position: 'bottom',
+            color: 'medium',
+          });
+          if (keepsPending) {
+            expect(await pendingEntry()).toBe(entryBefore);
+          }
+          const secrets = [link, token, ...(pendingNonce ? [pendingNonce] : [])];
+          for (const text of loggedText()) {
+            for (const secret of secrets) {
+              expect(text).not.toContain(secret);
+            }
+          }
+        });
+      }
+    }
+
+    it('should never log the token, the nonce or the link when it accepts a callback', async () => {
+      const nonce = await startSignIn();
+      const link = callbackLink(token, nonce);
+
+      await service.handleDeepLink(link);
+
+      expect(await storedToken()).toBe(token);
+      for (const text of loggedText()) {
+        for (const secret of [link, token, nonce]) {
+          expect(text).not.toContain(secret);
+        }
+      }
+    });
   });
 });
 
 describe('parseSignInCallback', () => {
-  it('should read the token from callback links', () => {
+  it('should read the token from callback links, with no nonce when they carry none', () => {
     const cases: [string, string | null][] = [
       ['pawprints://callback?token=abc', 'abc'],
       ['pawprints://callback/?token=abc', 'abc'],
@@ -205,8 +476,37 @@ describe('parseSignInCallback', () => {
     ];
 
     for (const [url, token] of cases) {
-      expect(parseSignInCallback(url)).withContext(url).toEqual({ token });
+      expect(parseSignInCallback(url)).withContext(url).toEqual({ token, nonce: null });
     }
+  });
+
+  it('should read the nonce only when the link carries exactly one, not empty', () => {
+    const nonce = 'Abc_123-xyzABC_123-xyz0';
+    const cases: [string, string | null, string | null][] = [
+      [`pawprints://callback?token=a&nonce=${nonce}`, 'a', nonce],
+      [`pawprints://callback?nonce=${nonce}&token=a`, 'a', nonce],
+      [`pawprints://callback?nonce=${nonce}`, null, nonce],
+      ['pawprints://callback?token=a&nonce=', 'a', null],
+      [`pawprints://callback?token=a&nonce=${nonce}&nonce=${nonce}`, 'a', null],
+      [`pawprints://callback?token=a&nonce=&nonce=${nonce}`, 'a', null],
+      // A nonce after "#" is in the fragment, never the query.
+      [`pawprints://callback?token=a#nonce=${nonce}`, 'a', null],
+      [`pawprints://callback?token=a#&nonce=${nonce}`, 'a', null],
+    ];
+
+    for (const [url, token, expected] of cases) {
+      expect(parseSignInCallback(url)).withContext(url).toEqual({ token, nonce: expected });
+    }
+  });
+
+  it('should read the same rule from any query that offers get and getAll', () => {
+    const query = new URLSearchParams('token=t&nonce=n1&nonce=n2');
+
+    expect(readSignInCallback(query)).toEqual({ token: 't', nonce: null });
+    expect(readSignInCallback(new URLSearchParams('token=t&nonce=n1'))).toEqual({
+      token: 't',
+      nonce: 'n1',
+    });
   });
 
   it('should reject look-alike and malformed links', () => {
@@ -238,7 +538,10 @@ describe('parseSignInCallback', () => {
     // parser must not use URL at all.
     const url = spyOn(window, 'URL').and.throwError('URL must not be used');
 
-    expect(parseSignInCallback('pawprints://callback?token=abc')).toEqual({ token: 'abc' });
+    expect(parseSignInCallback('pawprints://callback?token=abc')).toEqual({
+      token: 'abc',
+      nonce: null,
+    });
     expect(parseSignInCallback('pawprints://callbackevil?token=abc')).toBeNull();
     expect(url).not.toHaveBeenCalled();
   });
@@ -620,7 +923,7 @@ describe('AuthService.endSession', () => {
 
     expect(await storedToken()).toBeNull();
     expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledWith('Error showing the session ended toast', jasmine.any(Error));
+    expect(error).toHaveBeenCalledWith('Error showing a toast', jasmine.any(Error));
   });
 
   it('should hide the loader and say so even when opening login fails', async () => {

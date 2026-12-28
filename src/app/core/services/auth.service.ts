@@ -25,6 +25,19 @@ export const SESSION_CHECK = new HttpContextToken<boolean>(() => false);
 export const SESSION_ENDED_MESSAGE = 'Tu sesión terminó. Inicia sesión de nuevo.';
 
 /**
+ * Shown when a sign-in callback doesn't answer the sign-in the user started.
+ * Neutral on purpose: the same message covers a forged link and a sign-in
+ * that simply took too long.
+ */
+export const SIGN_IN_REJECTED_MESSAGE = 'No pudimos iniciar tu sesión. Inténtalo de nuevo.';
+
+/** What a sign-in callback carries back from the API. */
+export interface SignInCallback {
+  token: string | null;
+  nonce: string | null;
+}
+
+/**
  * `pawprints://callback`, with an optional trailing slash, query and
  * fragment, and nothing else. The scheme and host are matched
  * case-insensitively, as URL schemes and hosts are. Group 1 is the query.
@@ -32,9 +45,26 @@ export const SESSION_ENDED_MESSAGE = 'Tu sesión terminó. Inicia sesión de nue
 const SIGN_IN_CALLBACK = /^pawprints:\/\/callback\/?(?:\?([^#]*))?(?:#.*)?$/i;
 
 /**
- * Parses a sign-in callback link, `pawprints://callback?token=…`, and
- * returns its token (null when missing or empty), or null when the link
- * isn't the callback. Look-alikes such as `pawprints://callbackevil`,
+ * Reads a sign-in callback's query. `token` is its first value, null when
+ * missing or empty. `nonce` is its value only when the query has exactly one
+ * non-empty `nonce`; a missing, empty or repeated nonce gives null. Takes
+ * URLSearchParams as well as Angular's ParamMap.
+ */
+export function readSignInCallback(query: {
+  get(name: string): string | null;
+  getAll(name: string): string[];
+}): SignInCallback {
+  const nonces = query.getAll('nonce');
+  return {
+    token: query.get('token') || null,
+    nonce: nonces.length === 1 && nonces[0] ? nonces[0] : null,
+  };
+}
+
+/**
+ * Parses a sign-in callback link, `pawprints://callback?token=…&nonce=…`,
+ * and returns its token and nonce as readSignInCallback reads them, or null
+ * when the link isn't the callback. Look-alikes such as `pawprints://callbackevil`,
  * `pawprints://callback/extra` or `pawprints:///callback` aren't callbacks.
  *
  * It matches the raw string instead of using `new URL()`: how URL parses the
@@ -45,14 +75,13 @@ const SIGN_IN_CALLBACK = /^pawprints:\/\/callback\/?(?:\?([^#]*))?(?:#.*)?$/i;
  * URLSearchParams, which behaves the same on every supported engine.
  * Nothing here throws.
  */
-export function parseSignInCallback(url: string): { token: string | null } | null {
+export function parseSignInCallback(url: string): SignInCallback | null {
   const match = typeof url === 'string' ? SIGN_IN_CALLBACK.exec(url) : null;
   if (!match) {
     return null;
   }
 
-  const token = new URLSearchParams(match[1] ?? '').get('token');
-  return { token: token || null };
+  return readSignInCallback(new URLSearchParams(match[1] ?? ''));
 }
 
 /**
@@ -199,19 +228,55 @@ export class AuthService {
     }
 
     this.loaderService.hide();
-    this.presentSessionEndedToast().catch((error) =>
-      console.error('Error showing the session ended toast', error),
-    );
+    void this.presentToast(SESSION_ENDED_MESSAGE);
   }
 
-  private async presentSessionEndedToast(): Promise<void> {
-    const toast = await this.toastController.create({
-      message: SESSION_ENDED_MESSAGE,
-      duration: 3000,
-      position: 'bottom',
-      color: 'medium',
-    });
-    await toast.present();
+  /**
+   * Signs in with a callback's token, but only when the callback answers the
+   * sign-in the user started: it must carry a token and the pending nonce,
+   * within its lifetime (see SignInNonceService). Resolves true once the
+   * token is stored.
+   *
+   * Anything else is rejected: nothing is stored, the current session (if
+   * any) stays as it is, and a short message says that sign-in failed.
+   * A callback without a token doesn't use up the pending nonce.
+   */
+  async acceptSignIn({ token, nonce }: SignInCallback): Promise<boolean> {
+    if (!token || !nonce) {
+      return this.rejectSignIn();
+    }
+
+    try {
+      if (!(await this.signInNonce.consume(nonce))) {
+        return this.rejectSignIn();
+      }
+      await Preferences.set({ key: 'access_token', value: token });
+      return true;
+    } catch {
+      return this.rejectSignIn();
+    }
+  }
+
+  private rejectSignIn(): false {
+    // Never log the URL, the token or the nonce.
+    console.warn('Rejecting a sign-in callback that does not answer the pending sign-in');
+    void this.presentToast(SIGN_IN_REJECTED_MESSAGE);
+    return false;
+  }
+
+  /** Shows a short message at the bottom of the screen. Never throws. */
+  private async presentToast(message: string): Promise<void> {
+    try {
+      const toast = await this.toastController.create({
+        message,
+        duration: 3000,
+        position: 'bottom',
+        color: 'medium',
+      });
+      await toast.present();
+    } catch (error) {
+      console.error('Error showing a toast', error);
+    }
   }
 
   private async clearSession(): Promise<void> {
@@ -240,17 +305,13 @@ export class AuthService {
     }
 
     console.log('Sign-in deep link received');
-    const { token } = callback;
 
-    if (token) {
-      await Preferences.set({ key: 'access_token', value: token });
-    }
-
-    // Close the sign-in browser. There is none when the link was opened from
-    // elsewhere, and that's fine.
+    // Close the sign-in browser, whether the callback is accepted or not, so
+    // it doesn't cover the result. There is none when the link was opened
+    // from elsewhere, and that's fine.
     await this.browser.close().catch(() => undefined);
 
-    if (token) {
+    if (await this.acceptSignIn(callback)) {
       this.redirectTo('/tabs/home');
     }
   }
