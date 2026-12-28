@@ -116,7 +116,7 @@ npm test                                                                  # unit
 
 CI runs lint (no warnings allowed), the unit tests in headless Chrome with coverage and the production build on every pull request into `main` and on every push to `main`.
 
-On a pull request, CI also checks out the base branch in the same run, measures its coverage with the same command and this branch's `karma.conf.js`, and fails if line, statement, branch or function coverage drops by more than 0.1 percentage points ([`.github/scripts/coverage-compare.js`](.github/scripts/coverage-compare.js)). The check uses the exact counts, so its numbers can differ in the last decimal from Karma's own summary. On `main` it only prints the four numbers. Coverage counts the files the specs load: untested code added to them lowers the numbers, and a new file that no spec imports is not counted.
+On a pull request, CI also checks out the base branch in the same run, measures its coverage with the same command and the pull request's `karma.conf.js`, and fails if line, statement, branch or function coverage drops by more than 0.1 percentage points ([`.github/scripts/coverage-compare.js`](.github/scripts/coverage-compare.js)). The check uses the exact counts, so its numbers can differ in the last decimal from Karma's own summary. On `main` it only prints the four numbers. Coverage counts the files the specs load: untested code added to them lowers the numbers, and a new file that no spec imports is not counted.
 
 ## 🔐 Authentication
 
