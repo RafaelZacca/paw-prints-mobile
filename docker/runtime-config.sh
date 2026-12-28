@@ -5,7 +5,7 @@
 set -eu
 
 fail() {
-    echo "$0: API_URL must be an http:// or https:// URL made of letters, digits and . - _ ~ : / (for example http://localhost:3000)" >&2
+    echo "$0: API_URL must be an http:// or https:// URL made of letters, digits and . - _ ~ : /, with an optional port of 1 to 5 digits up to 65535 (for example http://localhost:3000)" >&2
     exit 1
 }
 
@@ -27,6 +27,21 @@ done
 host_part="${url#*://}"
 case "$host_part" in
     "" | :* | /*) fail ;;
+esac
+
+# Host and optional port: the host can't be empty, and a port must be digits only
+# (which also rules out a second ":") and at most 65535.
+hostport="${host_part%%/*}"
+case "$hostport" in
+    *:*)
+        host="${hostport%%:*}"
+        port="${hostport#*:}"
+        [ -n "$host" ] || fail
+        case "$port" in
+            "" | *[!0-9]*) fail ;;
+        esac
+        [ "${#port}" -le 5 ] && [ "$port" -le 65535 ] || fail
+        ;;
 esac
 
 mkdir -p /tmp/runtime-config
