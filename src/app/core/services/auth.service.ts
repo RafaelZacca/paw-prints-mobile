@@ -131,6 +131,8 @@ export class AuthService {
   private deepLinkListener?: Promise<PluginListenerHandle>;
   /** The last token endSession() was asked to end, so it ends each session once. */
   private endedSessionToken: string | null = null;
+  /** The sign-out under way, if any, so calls made meanwhile share it. */
+  private signOutInProgress: Promise<void> | null = null;
 
   /**
    * Tells, without asking the API, whether the stored session is worth
@@ -197,8 +199,13 @@ export class AuthService {
    * Several requests can be rejected at once, so it acts once per token and
    * only while that token is still the stored one: a late 401 for a session
    * that already ended, or for a token replaced by a new sign-in, does nothing.
+   * It also does nothing while a sign-out (see signOut) is under way.
    */
   async endSession(rejectedToken: string): Promise<void> {
+    // A deliberate sign-out is not an ended session: its late 401s stay silent.
+    if (this.signOutInProgress) {
+      return;
+    }
     // Set before the first await, so calls made at the same time see it.
     if (this.endedSessionToken === rejectedToken) {
       return;
@@ -229,6 +236,38 @@ export class AuthService {
 
     this.loaderService.hide();
     void this.presentToast(SESSION_ENDED_MESSAGE);
+  }
+
+  /**
+   * Signs out on purpose: removes the token and opens login as the only page
+   * (in place of the current history entry), without a message. Calls made
+   * while one runs share it, so a double tap signs out once. Requests still in
+   * flight with the old token stay silent if they come back 401 (see
+   * endSession). If the token can't be removed, the user stays signed in on
+   * the same screen.
+   */
+  signOut(): Promise<void> {
+    this.signOutInProgress ??= this.endSessionOnPurpose().finally(() => {
+      this.signOutInProgress = null;
+    });
+    return this.signOutInProgress;
+  }
+
+  private async endSessionOnPurpose(): Promise<void> {
+    try {
+      await this.clearSession();
+    } catch (error) {
+      console.error('Error removing the session on sign-out', error);
+      return;
+    }
+
+    try {
+      await this.navCtrl.navigateRoot('/login', { replaceUrl: true });
+    } catch (error) {
+      console.error('Error opening the login screen after signing out', error);
+    }
+
+    this.loaderService.hide();
   }
 
   /**

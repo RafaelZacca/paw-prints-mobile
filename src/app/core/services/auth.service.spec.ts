@@ -991,6 +991,137 @@ describe('AuthService.endSession', () => {
   }
 });
 
+describe('AuthService.signOut', () => {
+  let service: AuthService;
+  let spies: ReturnType<typeof ionicSpies>;
+  let hideLoader: jasmine.Spy;
+
+  const storedToken = async () => (await Preferences.get({ key: 'access_token' })).value;
+
+  beforeEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+    spies = ionicSpies();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...spies.providers],
+    });
+    service = TestBed.inject(AuthService);
+    hideLoader = spyOn(TestBed.inject(LoaderService), 'hide');
+    spyOn(console, 'warn');
+  });
+
+  afterEach(async () => {
+    await Preferences.remove({ key: 'access_token' });
+  });
+
+  it('should remove the token, open login as the only page and hide the loader, without a message', async () => {
+    await Preferences.set({ key: 'access_token', value: usableJwt() });
+
+    await service.signOut();
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
+    expect(hideLoader).toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+  });
+
+  it('should sign out once when it is asked twice at the same time', async () => {
+    await Preferences.set({ key: 'access_token', value: usableJwt() });
+
+    await Promise.all([service.signOut(), service.signOut()]);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+  });
+
+  it('should keep a late 401 for the signed-out session silent', async () => {
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    const signingOut = service.signOut();
+    await service.endSession(token);
+    await signingOut;
+    await service.endSession(token);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(1);
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+  });
+
+  it('should still end a later session the API rejects, and say so once', async () => {
+    await Preferences.set({ key: 'access_token', value: usableJwt() });
+    await service.signOut();
+
+    const newToken = jwtWith({ sub: '2', exp: nowInSeconds() + 7200 });
+    await Preferences.set({ key: 'access_token', value: newToken });
+    await service.endSession(newToken);
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledTimes(2);
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: SESSION_ENDED_MESSAGE }),
+    );
+  });
+
+  it('should stay on the same screen when the token cannot be removed, and let a later sign-out work', async () => {
+    const error = spyOn(console, 'error');
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+    const storage = spyOn(Storage.prototype, 'removeItem').and.throwError('storage unavailable');
+
+    await service.signOut();
+
+    expect(error).toHaveBeenCalledWith(
+      'Error removing the session on sign-out',
+      jasmine.any(Error),
+    );
+    expect(await storedToken()).toBe(token);
+    expect(spies.navCtrl.navigateRoot).not.toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+
+    // Restored before the spec ends, or the afterEach clean-up throws.
+    storage.and.callThrough();
+    await service.signOut();
+
+    expect(await storedToken()).toBeNull();
+    expect(spies.navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
+  });
+
+  it('should still hide the loader when opening login fails', async () => {
+    const error = spyOn(console, 'error');
+    spies.navCtrl.navigateRoot.and.rejectWith(new Error('navigation failed'));
+    await Preferences.set({ key: 'access_token', value: usableJwt() });
+
+    await service.signOut();
+
+    expect(await storedToken()).toBeNull();
+    expect(hideLoader).toHaveBeenCalled();
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(
+      'Error opening the login screen after signing out',
+      jasmine.any(Error),
+    );
+  });
+
+  it('should never log the token', async () => {
+    const logSpies = [spyOn(console, 'log'), console.warn as jasmine.Spy, spyOn(console, 'error')];
+    spies.navCtrl.navigateRoot.and.rejectWith(new Error('navigation failed'));
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.signOut();
+    await service.endSession(token);
+
+    for (const spy of logSpies) {
+      for (const args of spy.calls.allArgs()) {
+        for (const arg of args as unknown[]) {
+          expect(`${String(arg)} ${JSON.stringify(arg) ?? ''}`).not.toContain(token);
+        }
+      }
+    }
+  });
+});
+
 describe('AuthService.loginWithGoogle', () => {
   const signInUrl = `${environment.apiUrl}/auth/google`;
   /** The shape the API accepts for a sign-in nonce. */
