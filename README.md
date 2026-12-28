@@ -106,6 +106,53 @@ npx cap open ios
 
 > To refresh only the iOS pods: `cd ios/App && bundle exec pod install`.
 
+## 🐳 Run the web app with Docker
+
+Run the web app in a container, with no Node or Ionic on your machine. The image is the production build served by nginx as a non-root user: content-hashed bundles are cached long-term, and everything else is revalidated on every use.
+
+### Prerequisites
+
+- Docker Desktop (or another engine, such as Colima) with Docker Compose v2
+- [paw-prints-api](https://github.com/RafaelZacca/paw-prints-api) running first, as its README says. It serves `http://localhost:3000`, where the app sends its requests by default.
+
+### Start
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:4200.
+
+```bash
+docker compose ps            # the web service is "healthy"
+docker compose logs -f web   # follow the web server logs
+```
+
+### Stop and rebuild
+
+```bash
+docker compose down           # stop and remove the container
+docker compose up -d --build  # rebuild after pulling changes
+```
+
+### Settings
+
+Set these in your shell or in a `.env` file next to `docker-compose.yml`:
+
+| Variable   | Default                 | Description                                                                                                                                                                                                                                                                                      |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `API_URL`  | `http://localhost:3000` | The URL your browser uses to reach the API. It's read when the container starts, so changing it only needs `docker compose up -d` (the container is recreated), not a rebuild. Only `http://` or `https://` URLs are accepted; anything else stops the container with an error naming `API_URL`. |
+| `WEB_PORT` | `4200`                  | The host port of the web app, bound to `127.0.0.1`.                                                                                                                                                                                                                                              |
+
+### Ports
+
+- If you change `WEB_PORT`, set the API's `WEB_REDIRECT_URL` to the same port (for example `http://localhost:4300`) and recreate the API, or sign-in returns to the wrong address.
+- `npm start` and the container both use port 4200, so stop one before starting the other.
+
+### Google sign-in
+
+Completing a real Google sign-in needs real Google OAuth credentials configured in the API (see its README). Without them you reach the login screen only.
+
 ## 🧪 Tests and CI
 
 ```bash
@@ -114,7 +161,7 @@ npx ng test --configuration=ci --browsers=ChromeHeadless --code-coverage  # unit
 npm test                                                                  # unit tests in Chrome, re-run on every change
 ```
 
-CI runs lint (no warnings allowed), the unit tests in headless Chrome with coverage and the production build on every pull request into `main` and on every push to `main`.
+CI runs lint (no warnings allowed), the unit tests in headless Chrome with coverage and the production build on every pull request into `main` and on every push to `main`. A separate job builds the Docker image from the `Dockerfile` (the image is not pushed).
 
 On a pull request, CI also checks out the base branch in the same run, measures its coverage with the same command and the pull request's `karma.conf.js`, and fails if line, statement, branch or function coverage drops by more than 0.1 percentage points ([`.github/scripts/coverage-compare.js`](.github/scripts/coverage-compare.js)). The check uses the exact counts, so its numbers can differ in the last decimal from Karma's own summary. On `main` it only prints the four numbers. Coverage counts the files the specs load: untested code added to them lowers the numbers, and a new file that no spec imports is not counted.
 

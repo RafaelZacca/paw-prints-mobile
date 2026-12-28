@@ -73,3 +73,14 @@ jobs:
           else
             node .github/scripts/coverage-compare.js coverage/app/coverage-summary.json
           fi
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Build the web image (not pushed)
+        run: docker build --tag paw-prints-web:ci .

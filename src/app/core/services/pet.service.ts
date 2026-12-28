@@ -1,17 +1,21 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Pet } from '../models/pet.model';
-import { environment } from '../../../environments/environment';
 import { catchError, forkJoin, map, Observable, of, throwError } from 'rxjs';
 import { PetImageService } from './pet-image.service';
 import { CreatePetDto } from '../../shared/dtos/create-pet.dto';
 import { isUnauthorized } from '../../shared/utils/http-error.utils';
+import { RuntimeConfigService } from './runtime-config.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class PetService {
-  private apiUrl = environment.apiUrl;
+  private readonly runtimeConfig = inject(RuntimeConfigService);
+
+  private get apiUrl(): string {
+    return this.runtimeConfig.apiUrl;
+  }
 
   constructor(
     private http: HttpClient,

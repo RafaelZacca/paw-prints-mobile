@@ -1,0 +1,15 @@
+services:
+  web:
+    build: .
+    environment:
+      # Where the browser sends API requests. Empty or unset: http://localhost:3000.
+      API_URL: ${API_URL:-}
+    ports:
+      # Loopback only, like the API stack's database. 4200 matches the API's default WEB_REDIRECT_URL.
+      - '127.0.0.1:${WEB_PORT:-4200}:8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/healthz']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
