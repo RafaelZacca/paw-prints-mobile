@@ -13,7 +13,7 @@ import { CommonModule } from '@angular/common';
 })
 export class ProfilePage implements OnInit {
   public user: User | undefined = undefined;
-  public defaultAvatar = 'assets/default-avatar.png';
+  public defaultAvatar = 'assets/images/default-avatar.png';
 
   constructor(private userService: UserService) {}
 

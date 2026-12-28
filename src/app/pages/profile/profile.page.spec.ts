@@ -67,4 +67,29 @@ describe('ProfilePage', () => {
 
     expect(component.user).toEqual(user);
   });
+
+  it('should show the default avatar, which loads, when the profile has no image', async () => {
+    fixture.detectChanges();
+    const img: HTMLImageElement = fixture.nativeElement.querySelector('.profile-picture img');
+
+    expect(img.getAttribute('src')).toBe('assets/images/default-avatar.png');
+
+    if (!img.complete) {
+      await new Promise((resolve, reject) => {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', reject, { once: true });
+      });
+    }
+    expect(img.naturalWidth).toBeGreaterThan(0);
+  });
+
+  it("should show the user's own image when the profile has one", () => {
+    const image = 'https://example.test/me.png';
+    userService.getProfile.and.returnValue(of({ ...user, image }));
+
+    fixture.detectChanges();
+    const img: HTMLImageElement = fixture.nativeElement.querySelector('.profile-picture img');
+
+    expect(img.getAttribute('src')).toBe(image);
+  });
 });
