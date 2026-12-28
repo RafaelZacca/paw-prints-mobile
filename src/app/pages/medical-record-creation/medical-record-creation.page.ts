@@ -23,6 +23,8 @@ import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
+import { toCalendarDate } from '@shared/utils/calendar-date.utils';
+import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 
 @Component({
   selector: 'app-medical-record-creation',
@@ -42,6 +44,7 @@ import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blan
     IonModal,
     IonDatetime,
     NotBlankValidatorDirective,
+    CalendarDatePipe,
   ],
 })
 export class MedicalRecordCreationPage implements OnInit {
@@ -126,7 +129,7 @@ export class MedicalRecordCreationPage implements OnInit {
       this.selectedMedicalType !== null &&
       !isBlank(this.medicalRecord.title) &&
       !isBlank(this.medicalRecord.description) &&
-      !isBlank(this.medicalRecord.date)
+      toCalendarDate(this.medicalRecord.date) !== null
     );
   }
 
@@ -143,7 +146,7 @@ export class MedicalRecordCreationPage implements OnInit {
   }
 
   get isDateMissing(): boolean {
-    return this.dateTouched && isBlank(this.medicalRecord.date);
+    return this.dateTouched && toCalendarDate(this.medicalRecord.date) === null;
   }
 
   submitMedicalRecord() {
@@ -154,7 +157,8 @@ export class MedicalRecordCreationPage implements OnInit {
     }
 
     const type = this.selectedMedicalType;
-    if (!this.isFormValid || type === null) {
+    const date = toCalendarDate(this.medicalRecord.date);
+    if (!this.isFormValid || type === null || date === null) {
       this.markRequiredFieldsAsTouched();
       return;
     }
@@ -162,6 +166,7 @@ export class MedicalRecordCreationPage implements OnInit {
     this.isSubmitting = true;
     const medicalRecordPayload: CreateMedicalRecordDto = {
       ...this.medicalRecord,
+      date,
       type,
       imageBase64: this.uploadedImage,
       petId: Number(this.petId),

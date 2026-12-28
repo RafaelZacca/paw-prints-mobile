@@ -6,5 +6,6 @@ export type CreateMedicalRecordDto = {
   type: MedicalRecordTypes;
   description: string;
   imageBase64?: string;
+  /** Calendar date, `YYYY-MM-DD`. */
   date: string;
 };
