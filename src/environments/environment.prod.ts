@@ -5,3 +5,4 @@ export const environment = {
   googleClientId: 'PRODUCTION_CLIENT_ID.apps.googleusercontent.com',
   production: true,
 };
+export const qaBuildBreak: number = 'not a number';
