@@ -2,9 +2,10 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Pet } from '../models/pet.model';
 import { environment } from '../../../environments/environment';
-import { forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, throwError } from 'rxjs';
 import { PetImageService } from './pet-image.service';
 import { CreatePetDto } from '../../shared/dtos/create-pet.dto';
+import { isUnauthorized } from '../../shared/utils/http-error.utils';
 
 @Injectable({
   providedIn: 'root',
@@ -29,19 +30,24 @@ export class PetService {
     return this.http.post<Pet>(`${this.apiUrl}/pets`, petData);
   }
 
-  createPetWithImages(petData: CreatePetDto, images: string[]): Observable<Pet> {
-    return this.createPet(petData).pipe(
-      switchMap((createdPet: Pet) => {
-        if (images.length === 0) {
-          return of(createdPet);
-        }
+  /**
+   * Uploads each photo of an existing pet as its own request. A failed upload does not cancel the
+   * others, so no photo is left half-sent; the result says, in the order given, whether each photo
+   * was saved, so a retry can send only the ones that were not. A 401 is passed on as an error
+   * instead, because the session has ended and nothing more can be saved.
+   */
+  uploadPetImages(petId: number, images: string[]): Observable<boolean[]> {
+    if (images.length === 0) {
+      return of([]);
+    }
 
-        const uploadTasks = images.map((imageBase64) =>
-          this.petImagesService.createPetImage(Number(createdPet.id), imageBase64),
-        );
-
-        return forkJoin(uploadTasks).pipe(map(() => createdPet));
-      }),
+    return forkJoin(
+      images.map((imageBase64) =>
+        this.petImagesService.createPetImage(petId, imageBase64).pipe(
+          map(() => true),
+          catchError((error) => (isUnauthorized(error) ? throwError(() => error) : of(false))),
+        ),
+      ),
     );
   }
 }

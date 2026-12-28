@@ -25,12 +25,14 @@
           </div>
         </ion-button>
       </div>
+      <div class="field-error" id="type-error" *ngIf="isTypeMissing">Campo obligatorio</div>
 
       <!-- Name -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="pricetag-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Nombre" [(ngModel)]="pet.name"></ion-input>
+        <ion-input placeholder="Nombre" [(ngModel)]="pet.name" #nameModel="ngModel" required appNotBlank></ion-input>
       </ion-item>
+      <div class="field-error" id="name-error" *ngIf="isNameMissing">Campo obligatorio</div>
 
       <!-- Birthdate -->
       <ion-item lines="none" class="custom-item" (click)="openDatePicker()">
@@ -38,15 +40,18 @@
         <ion-label>{{ pet.birthDate ? (pet.birthDate | date: 'dd-MM-yyyy') : 'Fecha de nacimiento'
           }}</ion-label>
       </ion-item>
+      <div class="field-error" id="birth-date-error" *ngIf="isBirthDateMissing">Campo obligatorio</div>
 
       <!-- Location -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="location-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Ubicación" [(ngModel)]="pet.location"></ion-input>
+        <ion-input placeholder="Ubicación" [(ngModel)]="pet.location" #locationModel="ngModel" required
+          appNotBlank></ion-input>
       </ion-item>
+      <div class="field-error" id="location-error" *ngIf="isLocationMissing">Campo obligatorio</div>
 
       <!-- Hidden ion-datetime to trigger manually -->
-      <ion-modal #birthDateModal [isOpen]="showBirthDateModal" (didDismiss)="showBirthDateModal = false">
+      <ion-modal #birthDateModal [isOpen]="showBirthDateModal" (didDismiss)="onBirthDateModalDismissed()">
         <ng-template>
           <ion-datetime [(ngModel)]="pet.birthDate" presentation="date"
             (ionChange)="onBirthDateSelected()"></ion-datetime>
@@ -65,12 +70,14 @@
           </div>
         </ion-button>
       </div>
+      <div class="field-error" id="gender-error" *ngIf="isGenderMissing">Campo obligatorio</div>
 
       <!-- Breed -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="paw-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Raza" [(ngModel)]="pet.breed"></ion-input>
+        <ion-input placeholder="Raza" [(ngModel)]="pet.breed" #breedModel="ngModel" required appNotBlank></ion-input>
       </ion-item>
+      <div class="field-error" id="breed-error" *ngIf="isBreedMissing">Campo obligatorio</div>
 
       <!-- Uploaded Photos -->
       <div class="photo-gallery">
@@ -88,11 +95,14 @@
       <!-- Description -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="create-outline" class="input-icon"></ion-icon>
-        <ion-textarea placeholder="Descripción" [(ngModel)]="pet.description" class="custom-textarea"></ion-textarea>
+        <ion-textarea placeholder="Descripción" [(ngModel)]="pet.description" class="custom-textarea"
+          #descriptionModel="ngModel" required appNotBlank></ion-textarea>
       </ion-item>
+      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">Campo obligatorio</div>
 
       <!-- Buttons -->
-      <ion-button class="add-pet-button" expand="block" fill="outline" (click)="submitPet()">
+      <ion-button class="add-pet-button" expand="block" fill="outline" [disabled]="isSubmitting"
+        (click)="submitPet()">
         ¡Terminamos!
       </ion-button>
     </div>

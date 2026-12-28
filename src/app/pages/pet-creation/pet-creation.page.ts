@@ -1,6 +1,6 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import {
   IonContent,
   IonButton,
@@ -11,6 +11,7 @@ import {
   IonTextarea,
   IonModal,
   IonDatetime,
+  ToastController,
 } from '@ionic/angular/standalone';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetService } from '@services/pet.service';
@@ -19,9 +20,12 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
+import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { Capacitor } from '@capacitor/core';
-import { UserService } from '@services/user.service';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
+import { Pet } from '@models/pet.model';
+import { Observable, map, of, switchMap, tap } from 'rxjs';
+import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 
 @Component({
   selector: 'app-pet-creation',
@@ -40,11 +44,16 @@ import { CreatePetDto } from '@shared/dtos/create-pet.dto';
     IonTextarea,
     IonModal,
     IonDatetime,
+    NotBlankValidatorDirective,
   ],
 })
 export class PetCreationPage {
   @ViewChild('birthDateModal') birthDateModal!: IonModal;
   @ViewChild('fileInput', { static: false }) fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('nameModel') nameModel!: NgModel;
+  @ViewChild('locationModel') locationModel!: NgModel;
+  @ViewChild('breedModel') breedModel!: NgModel;
+  @ViewChild('descriptionModel') descriptionModel!: NgModel;
   showBirthDateModal = false;
   pet = {
     name: '',
@@ -102,11 +111,24 @@ export class PetCreationPage {
   uploadedImages: string[] = [];
   selectedDefaultImage = 'assets/images/default-pet.png';
 
+  // The type can't be un-selected, so it only counts as touched after a submit tap.
+  typeTouched = false;
+  // The gender can't be un-selected either, so it only counts as touched after a submit tap.
+  genderTouched = false;
+  // Set when the date picker is closed (with or without a date) or after a submit tap.
+  birthDateTouched = false;
+  // True while a save is in flight (and while navigating away after a successful one).
+  isSubmitting = false;
+  // The pet an earlier attempt created; a retry reuses it instead of creating it again.
+  private createdPet: Pet | null = null;
+  // Positions in uploadedImages that the API already stored for createdPet.
+  private savedImageIndexes = new Set<number>();
+
   constructor(
     private petService: PetService,
     private router: Router,
     private location: Location,
-    private userService: UserService,
+    private toastController: ToastController,
   ) {}
 
   selectPetType(type: string) {
@@ -153,34 +175,89 @@ export class PetCreationPage {
     };
     this.selectedType = null;
     this.uploadedImages = [];
+    this.typeTouched = false;
+    this.genderTouched = false;
+    this.birthDateTouched = false;
+    this.createdPet = null;
+    this.savedImageIndexes.clear();
+  }
+
+  get isFormValid(): boolean {
+    return (
+      this.selectedType !== null &&
+      !isBlank(this.pet.name) &&
+      !isBlank(this.pet.birthDate) &&
+      !isBlank(this.pet.location) &&
+      !isBlank(this.pet.gender) &&
+      !isBlank(this.pet.breed) &&
+      !isBlank(this.pet.description)
+    );
+  }
+
+  get isTypeMissing(): boolean {
+    return this.typeTouched && this.selectedType === null;
+  }
+
+  get isGenderMissing(): boolean {
+    return this.genderTouched && isBlank(this.pet.gender);
+  }
+
+  get isBirthDateMissing(): boolean {
+    return this.birthDateTouched && isBlank(this.pet.birthDate);
+  }
+
+  get isNameMissing(): boolean {
+    return !!this.nameModel?.touched && isBlank(this.pet.name);
+  }
+
+  get isLocationMissing(): boolean {
+    return !!this.locationModel?.touched && isBlank(this.pet.location);
+  }
+
+  get isBreedMissing(): boolean {
+    return !!this.breedModel?.touched && isBlank(this.pet.breed);
+  }
+
+  get isDescriptionMissing(): boolean {
+    return !!this.descriptionModel?.touched && isBlank(this.pet.description);
   }
 
   submitPet() {
-    this.userService.getProfile().subscribe({
-      next: (user) => {
-        if (!user) {
-          console.error('User not found');
+    // Checked here, not only through [disabled]: two taps in the same frame both reach this
+    // handler before change detection re-renders the button.
+    if (this.isSubmitting) {
+      return;
+    }
+
+    const type = this.selectedType;
+    if (!this.isFormValid || type === null) {
+      this.markRequiredFieldsAsTouched();
+      return;
+    }
+
+    this.isSubmitting = true;
+    // After a partial save the pet already exists: only the photos that were not stored are sent.
+    const pet$ = this.createdPet
+      ? of(this.createdPet)
+      : this.petService
+          .createPet({ ...this.pet, type } satisfies CreatePetDto)
+          .pipe(tap((pet) => (this.createdPet = pet)));
+
+    pet$.pipe(switchMap((pet) => this.uploadPendingImages(pet))).subscribe({
+      next: (pet) => {
+        console.log('Pet and images created!', pet);
+        this.router.navigate(['/tabs/home']);
+      },
+      error: (error) => {
+        console.error('Error creating pet and images', error);
+        this.isSubmitting = false;
+        // The session handler ends the session on a 401 and shows its own message.
+        if (isUnauthorized(error)) {
           return;
         }
-
-        const petPayload: CreatePetDto = {
-          ...this.pet,
-          type: this.selectedType,
-          userId: user.id,
-        };
-
-        this.petService.createPetWithImages(petPayload, this.uploadedImages).subscribe({
-          next: (createdPet) => {
-            console.log('Pet and images created!', createdPet);
-            this.router.navigate(['/tabs/home']);
-          },
-          error: (error) => {
-            console.error('Error creating pet and images', error);
-          },
-        });
-      },
-      error: (err) => {
-        console.error('Error fetching user profile', err);
+        this.presentSaveErrorToast().catch((toastErr) =>
+          console.error('Error showing the save error toast', toastErr),
+        );
       },
     });
   }
@@ -191,6 +268,11 @@ export class PetCreationPage {
 
   onBirthDateSelected() {
     this.showBirthDateModal = false;
+  }
+
+  onBirthDateModalDismissed() {
+    this.showBirthDateModal = false;
+    this.birthDateTouched = true;
   }
 
   triggerFileInput() {
@@ -212,5 +294,50 @@ export class PetCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private uploadPendingImages(pet: Pet): Observable<Pet> {
+    const pendingIndexes = this.uploadedImages
+      .map((_, index) => index)
+      .filter((index) => !this.savedImageIndexes.has(index));
+
+    return this.petService
+      .uploadPetImages(
+        Number(pet.id),
+        pendingIndexes.map((index) => this.uploadedImages[index]),
+      )
+      .pipe(
+        map((saved) => {
+          saved.forEach((isSaved, i) => {
+            if (isSaved) {
+              this.savedImageIndexes.add(pendingIndexes[i]);
+            }
+          });
+          if (saved.includes(false)) {
+            throw new Error('Not every photo was uploaded');
+          }
+          return pet;
+        }),
+      );
+  }
+
+  private async presentSaveErrorToast() {
+    const toast = await this.toastController.create({
+      message: 'No pudimos guardar la mascota. Inténtalo de nuevo.',
+      color: 'danger',
+      duration: 3000,
+      position: 'bottom',
+    });
+    await toast.present();
+  }
+
+  private markRequiredFieldsAsTouched() {
+    this.typeTouched = true;
+    this.genderTouched = true;
+    this.birthDateTouched = true;
+    this.nameModel.control.markAsTouched();
+    this.locationModel.control.markAsTouched();
+    this.breedModel.control.markAsTouched();
+    this.descriptionModel.control.markAsTouched();
   }
 }

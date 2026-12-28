@@ -397,7 +397,7 @@ describe('MedicalRecordCreationPage', () => {
   });
 
   describe('when saving fails', () => {
-    for (const status of [500, 401]) {
+    for (const status of [400, 404, 500, 0]) {
       it(`should show the error toast for ${status}, keep the values and allow a retry`, async () => {
         spyOn(console, 'error');
         medicalRecordService.createMedicalRecord.and.returnValue(
@@ -434,6 +434,21 @@ describe('MedicalRecordCreationPage', () => {
         expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(2);
       });
     }
+
+    it('should leave a 401 to the session handler and show no toast', async () => {
+      const consoleError = spyOn(console, 'error');
+      const unauthorized = new HttpErrorResponse({ status: 401 });
+      medicalRecordService.createMedicalRecord.and.returnValue(throwError(() => unauthorized));
+      fillForm();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(toastController.create).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith('Error creating medical record', unauthorized);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+    });
 
     it('should log, not throw, when the toast itself fails', async () => {
       const consoleError = spyOn(console, 'error');

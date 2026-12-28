@@ -1,24 +1,100 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
+import { ToastController, provideIonicAngular } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
-import { of } from 'rxjs';
-import { PetService } from '@services/pet.service';
-import { UserService } from '@services/user.service';
-import { User } from '@models/user.model';
 import { Pet } from '@models/pet.model';
 import { PetTypes } from '@shared/enums/pet-types.enum';
+import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { PetCreationPage } from './pet-creation.page';
 
 describe('PetCreationPage', () => {
   let component: PetCreationPage;
   let fixture: ComponentFixture<PetCreationPage>;
+  let router: Router;
+  let httpTesting: HttpTestingController;
+  let toastController: jasmine.SpyObj<ToastController>;
+  let toast: { present: jasmine.Spy };
+
+  const fillForm = () => {
+    component.selectPetType(PetTypes.DOG);
+    component.pet = {
+      name: 'Luna',
+      birthDate: '2020-01-15T00:00:00',
+      location: 'Montevideo',
+      gender: PetGenders.FEMALE,
+      breed: 'Mestiza',
+      description: 'Muy juguetona',
+    };
+  };
+
+  // The body a valid form sends: exactly the entered values, no userId.
+  const expectedBody = {
+    name: 'Luna',
+    birthDate: '2020-01-15T00:00:00',
+    location: 'Montevideo',
+    gender: PetGenders.FEMALE,
+    breed: 'Mestiza',
+    description: 'Muy juguetona',
+    type: PetTypes.DOG,
+  };
+
+  const createdPet: Pet = {
+    id: '42',
+    ...expectedBody,
+    type: PetTypes.DOG,
+    gender: PetGenders.FEMALE,
+    medicalRecords: [],
+  };
+
+  const isPetPost = (req: HttpRequest<unknown>) =>
+    req.method === 'POST' && req.url.endsWith('/pets');
+  const isPetImagePost = (req: HttpRequest<unknown>) =>
+    req.method === 'POST' && req.url.endsWith('/pet-images');
 
   const host = (): HTMLElement => fixture.nativeElement;
+  const submitBtn = () => host().querySelector('.add-pet-button') as HTMLIonButtonElement;
+
+  type Field = 'type' | 'name' | 'birth-date' | 'location' | 'gender' | 'breed' | 'description';
+  const allFields: Field[] = [
+    'type',
+    'name',
+    'birth-date',
+    'location',
+    'gender',
+    'breed',
+    'description',
+  ];
+  const fieldError = (field: Field) => host().querySelector<HTMLElement>(`#${field}-error`);
+  const markedFields = () => allFields.filter((field) => fieldError(field));
+
+  // Blurs the native field inside an ion-input/ion-textarea, so Ionic emits the real `ionBlur`
+  // that its value accessor turns into "touched".
+  const blurField = async (selector: string) => {
+    const el = host().querySelector(selector) as HTMLElement;
+    let native = el.querySelector<HTMLElement>('input, textarea');
+    for (let i = 0; !native && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      native = el.querySelector<HTMLElement>('input, textarea');
+    }
+    if (!native) {
+      fail(`${selector} never rendered its native field`);
+      return;
+    }
+    const ionBlur = jasmine.createSpy('ionBlur');
+    el.addEventListener('ionBlur', ionBlur, { once: true });
+    native.dispatchEvent(new FocusEvent('focus'));
+    native.dispatchEvent(new FocusEvent('blur'));
+    expect(ionBlur).withContext(`${selector} emitted ionBlur`).toHaveBeenCalled();
+  };
+
   const thumbnails = () =>
     Array.from(host().querySelectorAll<HTMLImageElement>('.photo-slot:not(.empty) img')).map(
       (img) => img.getAttribute('src'),
@@ -31,6 +107,12 @@ describe('PetCreationPage', () => {
   };
 
   beforeEach(() => {
+    // Never the real controller: an Ionic overlay still animating after Jasmine finishes
+    // makes Karma report "Disconnected".
+    toast = { present: jasmine.createSpy('present').and.resolveTo() };
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo(toast as unknown as HTMLIonToastElement);
+
     TestBed.configureTestingModule({
       imports: [PetCreationPage],
       providers: [
@@ -38,8 +120,13 @@ describe('PetCreationPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ToastController, useValue: toastController },
       ],
     });
+
+    router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    httpTesting = TestBed.inject(HttpTestingController);
 
     fixture = TestBed.createComponent(PetCreationPage);
     component = fixture.componentInstance;
@@ -54,6 +141,459 @@ describe('PetCreationPage', () => {
     for (const tag of ['ion-input', 'ion-textarea', 'ion-datetime', 'ion-modal', 'ion-item']) {
       expect(customElements.get(tag)).withContext(tag).toBeDefined();
     }
+  });
+
+  describe('required fields', () => {
+    // Any request a test does not expect (including a profile lookup) fails it.
+    afterEach(() => httpTesting.verify());
+
+    it('should start with the button enabled and no field marked, then mark all seven on submit', async () => {
+      await render();
+
+      expect(submitBtn().disabled).toBeFalse();
+      expect(markedFields()).toEqual([]);
+      for (const model of [
+        component.nameModel,
+        component.locationModel,
+        component.breedModel,
+        component.descriptionModel,
+      ]) {
+        expect(model.touched).withContext(String(model.name)).toBeFalse();
+      }
+      expect(component.isFormValid).toBeFalse();
+
+      component.submitPet();
+      await render();
+
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(markedFields()).toEqual(allFields);
+      for (const field of markedFields()) {
+        expect(fieldError(field)!.textContent!.trim()).withContext(field).toBe('Campo obligatorio');
+      }
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    const missingCases: { name: string; field: Field; clear: () => void }[] = [
+      { name: 'no type', field: 'type', clear: () => (component.selectedType = null) },
+      { name: 'an empty name', field: 'name', clear: () => (component.pet.name = '') },
+      { name: 'a whitespace-only name', field: 'name', clear: () => (component.pet.name = '   ') },
+      { name: 'no birth date', field: 'birth-date', clear: () => (component.pet.birthDate = '') },
+      { name: 'an empty location', field: 'location', clear: () => (component.pet.location = '') },
+      {
+        name: 'a whitespace-only location',
+        field: 'location',
+        clear: () => (component.pet.location = ' '),
+      },
+      { name: 'no gender', field: 'gender', clear: () => (component.pet.gender = '') },
+      { name: 'an empty breed', field: 'breed', clear: () => (component.pet.breed = '') },
+      {
+        name: 'a whitespace-only breed',
+        field: 'breed',
+        clear: () => (component.pet.breed = '  '),
+      },
+      {
+        name: 'an empty description',
+        field: 'description',
+        clear: () => (component.pet.description = ''),
+      },
+      {
+        name: 'a whitespace-only description',
+        field: 'description',
+        clear: () => (component.pet.description = ' \n '),
+      },
+    ];
+
+    for (const { name, field, clear } of missingCases) {
+      it(`should send nothing and mark only the ${field} with ${name}, then send once it is filled`, async () => {
+        fillForm();
+        clear();
+        await render();
+
+        expect(component.isFormValid).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+
+        component.submitPet();
+        await render();
+
+        httpTesting.expectNone(isPetPost);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(markedFields()).toEqual([field]);
+
+        fillForm();
+        await render();
+        expect(markedFields()).toEqual([]);
+
+        component.submitPet();
+
+        httpTesting.expectOne(isPetPost);
+      });
+    }
+
+    it('should mark a touched blank text field without a submit, and clear it once filled', async () => {
+      component.pet.name = '  ';
+      await render();
+
+      const textFields: { selector: string; field: Field }[] = [
+        { selector: 'ion-input[placeholder="Nombre"]', field: 'name' },
+        { selector: 'ion-input[placeholder="Ubicación"]', field: 'location' },
+        { selector: 'ion-input[placeholder="Raza"]', field: 'breed' },
+        { selector: 'ion-textarea', field: 'description' },
+      ];
+      const marked: Field[] = [];
+      for (const { selector, field } of textFields) {
+        expect(fieldError(field)).withContext(field).toBeNull();
+        await blurField(selector);
+        await render();
+        marked.push(field);
+        expect(markedFields()).withContext(field).toEqual(marked);
+      }
+      expect(component.nameModel.hasError('notBlank')).toBeTrue();
+
+      component.pet.name = 'Luna';
+      component.pet.location = 'Montevideo';
+      component.pet.breed = 'Mestiza';
+      component.pet.description = 'Muy juguetona';
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should mark the birth date when the picker closes without one, and clear it once picked', async () => {
+      component.openDatePicker();
+      component.onBirthDateModalDismissed();
+      await render();
+
+      expect(component.showBirthDateModal).toBeFalse();
+      expect(markedFields()).toEqual(['birth-date']);
+
+      component.pet.birthDate = '2020-01-15T00:00:00';
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should not mark the birth date when one is picked', async () => {
+      component.openDatePicker();
+      component.pet.birthDate = '2020-01-15T00:00:00';
+      component.onBirthDateSelected();
+      component.onBirthDateModalDismissed();
+      await render();
+
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should mark the type and gender only after a submit, and clear them once selected', async () => {
+      fillForm();
+      component.selectedType = null;
+      component.pet.gender = '';
+      await render();
+      expect(markedFields()).toEqual([]);
+
+      component.submitPet();
+      await render();
+      expect(markedFields()).toEqual(['type', 'gender']);
+
+      component.selectPetType(PetTypes.CAT);
+      await render();
+      expect(markedFields()).toEqual(['gender']);
+
+      component.selectGender(PetGenders.MALE);
+      await render();
+      expect(markedFields()).toEqual([]);
+    });
+  });
+
+  describe('saving a valid pet', () => {
+    afterEach(() => httpTesting.verify());
+
+    it('should send the entered values once, without a photo, and go home', async () => {
+      spyOn(console, 'log');
+      fillForm();
+      await render();
+      expect(component.isFormValid).toBeTrue();
+
+      component.submitPet();
+
+      const req = httpTesting.expectOne(isPetPost);
+      expect(req.request.body).toEqual(expectedBody);
+      expect(Object.keys(req.request.body).sort()).toEqual(Object.keys(expectedBody).sort());
+      req.flush(createdPet, { status: 201, statusText: 'Created' });
+
+      httpTesting.expectNone(isPetImagePost);
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      await render();
+      expect(markedFields()).toEqual([]);
+      expect(toastController.create).not.toHaveBeenCalled();
+    });
+
+    it('should upload one image per photo, in order, after the pet is created', () => {
+      spyOn(console, 'log');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+
+      const uploads = httpTesting.match(isPetImagePost);
+      expect(uploads.map((req) => req.request.body)).toEqual([
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,AAAA' },
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,BBBB' },
+      ]);
+      expect(router.navigate).not.toHaveBeenCalled();
+
+      for (const upload of uploads) {
+        upload.flush({}, { status: 201, statusText: 'Created' });
+      }
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      expect(toastController.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('while saving', () => {
+    afterEach(() => httpTesting.verify());
+
+    it('should send one request for rapid taps and keep the button disabled only while it is in flight', async () => {
+      spyOn(console, 'error');
+      fillForm();
+      await render();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitPet();
+      component.submitPet();
+      component.submitPet();
+      await render();
+
+      const req = httpTesting.expectOne(isPetPost);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+
+      req.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    it('should stay disabled after a successful save while navigating away', async () => {
+      spyOn(console, 'log');
+      fillForm();
+
+      component.submitPet();
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      await render();
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+    });
+  });
+
+  describe('when saving fails', () => {
+    afterEach(() => httpTesting.verify());
+
+    const saveErrorToast = {
+      message: 'No pudimos guardar la mascota. Inténtalo de nuevo.',
+      color: 'danger',
+      duration: 3000,
+      position: 'bottom' as const,
+    };
+
+    const failures: { name: string; respond: (req: TestRequest) => void }[] = [
+      {
+        name: 'a 400 validation error',
+        respond: (req) =>
+          req.flush(
+            {
+              message:
+                'Validation failed (name is required; description is required; type is required; breed is required; birthDate is required; gender is required; location is required)',
+              error: 'Bad Request',
+              statusCode: 400,
+            },
+            { status: 400, statusText: 'Bad Request' },
+          ),
+      },
+      {
+        name: 'a 404',
+        respond: (req) => req.flush(null, { status: 404, statusText: 'Not Found' }),
+      },
+      {
+        name: 'a 500',
+        respond: (req) => req.flush(null, { status: 500, statusText: 'Internal Server Error' }),
+      },
+      { name: 'no connection', respond: (req) => req.error(new ProgressEvent('error')) },
+    ];
+
+    for (const { name, respond } of failures) {
+      it(`should show the error toast for ${name}, keep the values and allow a retry`, async () => {
+        spyOn(console, 'error');
+        spyOn(console, 'log');
+        fillForm();
+        component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+        await render();
+
+        component.submitPet();
+        respond(httpTesting.expectOne(isPetPost));
+        await render();
+
+        httpTesting.expectNone(isPetImagePost);
+        expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+        expect(toast.present).toHaveBeenCalledTimes(1);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(component.selectedType).toBe(PetTypes.DOG);
+        expect({ ...component.pet, type: component.selectedType }).toEqual(expectedBody);
+        expect(component.uploadedImages).toEqual(['data:image/jpeg;base64,AAAA']);
+        expect(component.isSubmitting).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+        expect(markedFields()).toEqual([]);
+
+        component.submitPet();
+        const retry = httpTesting.expectOne(isPetPost);
+        expect(retry.request.body).toEqual(expectedBody);
+        retry.flush(createdPet, { status: 201, statusText: 'Created' });
+        httpTesting.expectOne(isPetImagePost).flush({}, { status: 201, statusText: 'Created' });
+
+        expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      });
+    }
+
+    it('should keep the created pet after a failed photo and retry only that photo', async () => {
+      spyOn(console, 'error');
+      spyOn(console, 'log');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      const [first, second] = httpTesting.match(isPetImagePost);
+      first.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      // One failure must not cancel the other upload, or the server could still store it and the
+      // retry would send it again.
+      expect(second.cancelled).toBeFalse();
+      second.flush({}, { status: 201, statusText: 'Created' });
+      await render();
+
+      expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+      expect(component.uploadedImages).toEqual([
+        'data:image/jpeg;base64,AAAA',
+        'data:image/jpeg;base64,BBBB',
+      ]);
+
+      component.submitPet();
+
+      httpTesting.expectNone(isPetPost);
+      const retry = httpTesting.expectOne(isPetImagePost);
+      expect(retry.request.body).toEqual({ petId: 42, imageBase64: 'data:image/jpeg;base64,AAAA' });
+      retry.flush({}, { status: 201, statusText: 'Created' });
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+    });
+
+    it('should also upload a photo added after a failed upload, without creating the pet again', async () => {
+      spyOn(console, 'error');
+      spyOn(console, 'log');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      const [first, second] = httpTesting.match(isPetImagePost);
+      first.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      second.flush({}, { status: 201, statusText: 'Created' });
+      await render();
+
+      component.uploadedImages.push('data:image/jpeg;base64,CCCC');
+      component.submitPet();
+
+      httpTesting.expectNone(isPetPost);
+      const retries = httpTesting.match(isPetImagePost);
+      expect(retries.map((req) => req.request.body)).toEqual([
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,AAAA' },
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,CCCC' },
+      ]);
+      for (const req of retries) {
+        req.flush({}, { status: 201, statusText: 'Created' });
+      }
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+    });
+
+    it('should leave a 401 on saving the pet to the session handler and show no toast', async () => {
+      const consoleError = spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      httpTesting.expectNone(isPetImagePost);
+      expect(toastController.create).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Error creating pet and images',
+        jasmine.objectContaining({ status: 401 }),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+    });
+
+    it('should leave a 401 on a photo upload to the session handler and show no toast', async () => {
+      const consoleError = spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      httpTesting
+        .expectOne(isPetImagePost)
+        .flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(toastController.create).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Error creating pet and images',
+        jasmine.objectContaining({ status: 401 }),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+    });
+
+    it('should still show the toast when a photo upload fails with another status', async () => {
+      spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      httpTesting
+        .expectOne(isPetImagePost)
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('should log, not throw, when the toast itself fails', async () => {
+      const consoleError = spyOn(console, 'error');
+      const toastFailure = new Error('toast failed');
+      toastController.create.and.rejectWith(toastFailure);
+      fillForm();
+
+      component.submitPet();
+      httpTesting
+        .expectOne(isPetPost)
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(consoleError).toHaveBeenCalledWith('Error showing the save error toast', toastFailure);
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
   });
 
   describe('uploadPhoto', () => {
@@ -149,33 +689,17 @@ describe('PetCreationPage', () => {
       spyOn(console, 'warn');
       spyOn(console, 'log');
       getPhoto.and.rejectWith(new Error('User denied access to photos'));
-      spyOn(TestBed.inject(UserService), 'getProfile').and.returnValue(
-        of({ id: 'user-1' } as User),
-      );
-      const createPetWithImages = spyOn(
-        TestBed.inject(PetService),
-        'createPetWithImages',
-      ).and.returnValue(of({ id: 'pet-1' } as Pet));
-      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
-      fillPartOfTheForm();
+      fillForm();
 
       await component.uploadPhoto();
       component.submitPet();
 
-      expect(createPetWithImages).toHaveBeenCalledOnceWith(
-        {
-          name: 'Luna',
-          birthDate: '',
-          location: '',
-          gender: '',
-          breed: 'Mestiza',
-          description: '',
-          type: PetTypes.DOG,
-          userId: 'user-1',
-        },
-        [],
-      );
-      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      const req = httpTesting.expectOne(isPetPost);
+      expect(req.request.body).toEqual(expectedBody);
+      req.flush(createdPet, { status: 201, statusText: 'Created' });
+
+      httpTesting.expectNone(isPetImagePost);
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
     });
   });
 });

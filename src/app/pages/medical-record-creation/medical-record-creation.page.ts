@@ -19,6 +19,7 @@ import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
+import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
@@ -174,6 +175,10 @@ export class MedicalRecordCreationPage implements OnInit {
       error: (err) => {
         console.error('Error creating medical record', err);
         this.isSubmitting = false;
+        // The session handler ends the session on a 401 and shows its own message.
+        if (isUnauthorized(err)) {
+          return;
+        }
         this.presentSaveErrorToast().catch((toastErr) =>
           console.error('Error showing the save error toast', toastErr),
         );
