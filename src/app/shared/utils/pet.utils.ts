@@ -1,3 +1,5 @@
+import { IonicModule } from '@ionic/angular';
+export const qaLegacyModule = IonicModule;
 import { PetTypes } from '../enums/pet-types.enum';
 
 export function getPetIcon(petType: PetTypes): { type: 'ionicon' | 'custom'; value: string } {
