@@ -33,18 +33,20 @@ function readCoverage(file, label) {
   for (const name of METRICS) {
     const metric = total[name];
     if (!metric) fail(`No ${label} coverage: ${file} has no ${name} total`);
-    // Computed from the counts, not the rounded pct field.
-    // A metric with nothing to cover counts as 100%.
-    percents[name] = metric.total ? (100 * metric.covered) / metric.total : 100;
-    // Number.isFinite rejects strings, so a malformed count can never turn into a NaN
-    // that reads as no drop.
+    // Counts must be whole numbers with 0 <= covered <= total. Number.isInteger rejects
+    // strings, fractions and non-finite values, so a malformed count can never turn into
+    // a NaN or an impossible percentage that reads as no drop.
     if (
-      !Number.isFinite(metric.total) ||
-      !Number.isFinite(metric.covered) ||
-      !Number.isFinite(percents[name])
+      !Number.isInteger(metric.total) ||
+      !Number.isInteger(metric.covered) ||
+      metric.covered < 0 ||
+      metric.covered > metric.total
     ) {
       fail(`No ${label} coverage: ${file} has no valid ${name} counts`);
     }
+    // Computed from the counts, not the rounded pct field.
+    // A metric with nothing to cover counts as 100%.
+    percents[name] = metric.total ? (100 * metric.covered) / metric.total : 100;
   }
   return percents;
 }
