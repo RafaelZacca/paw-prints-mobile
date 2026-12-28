@@ -20,6 +20,7 @@ import {
   readSignInCallback,
 } from './auth.service';
 import { LoaderService } from './loader.service';
+import { RuntimeConfigService } from './runtime-config.service';
 import {
   SIGN_IN_NONCE_KEY,
   SIGN_IN_NONCE_TTL_MS,
@@ -1211,6 +1212,16 @@ describe('AuthService.loginWithGoogle', () => {
     expect(nonce).toMatch(apiNonce);
     expect(JSON.parse(storedWhenLeaving ?? '{}').nonce).toBe(nonce);
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('should load the web sign-in from the API URL in the runtime config', async () => {
+    isNative = false;
+    TestBed.inject(RuntimeConfigService).apply({ apiUrl: 'http://other:9000/' });
+
+    await service.loginWithGoogle();
+
+    const url = assign.calls.mostRecent().args[0] as string;
+    expect(url).toBe(`http://other:9000/auth/google?state=web&nonce=${nonceIn(url)}`);
   });
 
   it('should send a different nonce on every start', async () => {

@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { PetService } from './pet.service';
+import { RuntimeConfigService } from './runtime-config.service';
 
 describe('PetService', () => {
   let service: PetService;
@@ -22,5 +23,13 @@ describe('PetService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('should send requests to the API URL from the runtime config', () => {
+    TestBed.inject(RuntimeConfigService).apply({ apiUrl: 'http://other:9000/' });
+
+    service.getAllPets().subscribe();
+
+    httpTesting.expectOne('http://other:9000/pets').flush([]);
   });
 });

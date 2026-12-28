@@ -1,15 +1,19 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { environment } from '@environments/environment';
 import { Observable } from 'rxjs';
 import { MedicalRecord } from '@models/medical-record.model'; // Adjust if needed
 import { CreateMedicalRecordDto } from '../../shared/dtos/create-medical-record.dto';
+import { RuntimeConfigService } from './runtime-config.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class MedicalRecordService {
-  private apiUrl = environment.apiUrl;
+  private readonly runtimeConfig = inject(RuntimeConfigService);
+
+  private get apiUrl(): string {
+    return this.runtimeConfig.apiUrl;
+  }
 
   constructor(private http: HttpClient) {}
 
