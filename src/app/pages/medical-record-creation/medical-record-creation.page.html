@@ -41,13 +41,8 @@
       </ion-item>
       <div class="field-error" id="date-error" *ngIf="isDateMissing">Campo obligatorio</div>
 
-      <!-- Hidden ion-datetime to trigger manually -->
-      <ion-modal #birthDateModal [isOpen]="showDateModal" (didDismiss)="onDateModalDismissed()">
-        <ng-template>
-          <ion-datetime [(ngModel)]="medicalRecord.date" presentation="date"
-            (ionChange)="onDateSelected()"></ion-datetime>
-        </ng-template>
-      </ion-modal>
+      <app-date-picker-sheet [isOpen]="showDateModal" [(value)]="medicalRecord.date"
+        (closed)="onDateModalDismissed()"></app-date-picker-sheet>
 
       <!-- Description -->
       <ion-item lines="none" class="custom-item">
