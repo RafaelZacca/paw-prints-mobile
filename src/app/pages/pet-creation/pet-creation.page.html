@@ -50,13 +50,8 @@
       </ion-item>
       <div class="field-error" id="location-error" *ngIf="isLocationMissing">Campo obligatorio</div>
 
-      <!-- Hidden ion-datetime to trigger manually -->
-      <ion-modal #birthDateModal [isOpen]="showBirthDateModal" (didDismiss)="onBirthDateModalDismissed()">
-        <ng-template>
-          <ion-datetime [(ngModel)]="pet.birthDate" presentation="date"
-            (ionChange)="onBirthDateSelected()"></ion-datetime>
-        </ng-template>
-      </ion-modal>
+      <app-date-picker-sheet [isOpen]="showBirthDateModal" [(value)]="pet.birthDate"
+        (closed)="onBirthDateModalDismissed()"></app-date-picker-sheet>
 
       <!-- Gender Selection -->
       <div class="gender-selection">

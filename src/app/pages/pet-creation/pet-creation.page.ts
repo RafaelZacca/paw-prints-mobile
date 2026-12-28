@@ -9,8 +9,6 @@ import {
   IonLabel,
   IonInput,
   IonTextarea,
-  IonModal,
-  IonDatetime,
   ToastController,
 } from '@ionic/angular/standalone';
 import { PetTypes } from '@shared/enums/pet-types.enum';
@@ -28,6 +26,7 @@ import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 import { toCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
+import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 
 @Component({
   selector: 'app-pet-creation',
@@ -44,14 +43,12 @@ import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
     IonLabel,
     IonInput,
     IonTextarea,
-    IonModal,
-    IonDatetime,
     NotBlankValidatorDirective,
     CalendarDatePipe,
+    DatePickerSheetComponent,
   ],
 })
 export class PetCreationPage {
-  @ViewChild('birthDateModal') birthDateModal!: IonModal;
   @ViewChild('fileInput', { static: false }) fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('nameModel') nameModel!: NgModel;
   @ViewChild('locationModel') locationModel!: NgModel;
@@ -268,10 +265,6 @@ export class PetCreationPage {
 
   openDatePicker() {
     this.showBirthDateModal = true;
-  }
-
-  onBirthDateSelected() {
-    this.showBirthDateModal = false;
   }
 
   onBirthDateModalDismissed() {
