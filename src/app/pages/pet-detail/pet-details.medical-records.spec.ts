@@ -155,7 +155,7 @@ describe('PetDetailsPage medical records', () => {
     );
   });
 
-  it('should show each record its own date as dd-MM-yyyy, in the order received', async () => {
+  it("should show each record's date as dd-MM-yyyy, in the order received", async () => {
     await open(
       pet([
         record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10' }),
@@ -233,6 +233,9 @@ describe('PetDetailsPage medical records', () => {
     for (let i = 0; !content.shadowRoot?.querySelector('slot') && i < 50; i++) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    expect(content.shadowRoot?.querySelector('slot'))
+      .withContext('ion-content rendered its slot')
+      .toBeTruthy();
 
     const date = cards()[0].querySelector<HTMLElement>('.record-date')!;
     expect(getComputedStyle(date).whiteSpace).toBe('nowrap');
