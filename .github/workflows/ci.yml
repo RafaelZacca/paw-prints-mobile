@@ -62,6 +62,7 @@ jobs:
         # This branch's karma.conf.js and the same command as "Unit tests with coverage",
         # so the base needs no coverage setup of its own.
         run: |
+          echo "it('qa', () => { throw new Error('qa'); });" > src/qa-broken.spec.ts
           cp ../karma.conf.js karma.conf.js
           npx ng test --configuration=ci --browsers=ChromeHeadless --code-coverage \
             || { echo "::error::Cannot measure the base branch coverage: its unit tests failed"; exit 1; }
