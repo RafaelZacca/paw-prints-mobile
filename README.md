@@ -109,6 +109,9 @@ npx cap open ios
 The app uses Google OAuth for login.
 
 - First time: User is redirected to Google Login
+- Each sign-in sends a fresh random `nonce` (from the platform's secure random source) to `GET /auth/google`.
+- The app only accepts a sign-in callback that returns that nonce, once, within 10 minutes of starting sign-in. Any other callback (forged, replayed or too old) stores nothing, keeps the current session and shows a short message.
+- Needs a Paw Prints API that echoes the sign-in `nonce`; with an older API every sign-in is refused.
 - Once authenticated: Token is stored securely (`Capacitor Preferences`)
 - On start, a stored session is checked (expiry on the device, then `GET /users/me`): valid or unverifiable while offline opens the home tab; expired or rejected clears it and shows the login screen.
 - Signed-in screens need a stored session that hasn't expired; without one the login screen opens.
