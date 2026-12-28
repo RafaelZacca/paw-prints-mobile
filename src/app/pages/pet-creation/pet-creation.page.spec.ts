@@ -462,6 +462,70 @@ describe('PetCreationPage', () => {
       });
     }
 
+    it('should keep the created pet after a failed photo and retry only that photo', async () => {
+      spyOn(console, 'error');
+      spyOn(console, 'log');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      const [first, second] = httpTesting.match(isPetImagePost);
+      first.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      // One failure must not cancel the other upload, or the server could still store it and the
+      // retry would send it again.
+      expect(second.cancelled).toBeFalse();
+      second.flush({}, { status: 201, statusText: 'Created' });
+      await render();
+
+      expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+      expect(component.uploadedImages).toEqual([
+        'data:image/jpeg;base64,AAAA',
+        'data:image/jpeg;base64,BBBB',
+      ]);
+
+      component.submitPet();
+
+      httpTesting.expectNone(isPetPost);
+      const retry = httpTesting.expectOne(isPetImagePost);
+      expect(retry.request.body).toEqual({ petId: 42, imageBase64: 'data:image/jpeg;base64,AAAA' });
+      retry.flush({}, { status: 201, statusText: 'Created' });
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+    });
+
+    it('should also upload a photo added after a failed upload, without creating the pet again', async () => {
+      spyOn(console, 'error');
+      spyOn(console, 'log');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      const [first, second] = httpTesting.match(isPetImagePost);
+      first.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      second.flush({}, { status: 201, statusText: 'Created' });
+      await render();
+
+      component.uploadedImages.push('data:image/jpeg;base64,CCCC');
+      component.submitPet();
+
+      httpTesting.expectNone(isPetPost);
+      const retries = httpTesting.match(isPetImagePost);
+      expect(retries.map((req) => req.request.body)).toEqual([
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,AAAA' },
+        { petId: 42, imageBase64: 'data:image/jpeg;base64,CCCC' },
+      ]);
+      for (const req of retries) {
+        req.flush({}, { status: 201, statusText: 'Created' });
+      }
+
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+    });
+
     it('should log, not throw, when the toast itself fails', async () => {
       const consoleError = spyOn(console, 'error');
       const toastFailure = new Error('toast failed');

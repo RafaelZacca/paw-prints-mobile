@@ -22,6 +22,8 @@ import { getPetIcon } from '@shared/utils/pet.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { Capacitor } from '@capacitor/core';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
+import { Pet } from '@models/pet.model';
+import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 
 @Component({
@@ -116,6 +118,10 @@ export class PetCreationPage {
   birthDateTouched = false;
   // True while a save is in flight (and while navigating away after a successful one).
   isSubmitting = false;
+  // The pet an earlier attempt created; a retry reuses it instead of creating it again.
+  private createdPet: Pet | null = null;
+  // Positions in uploadedImages that the API already stored for createdPet.
+  private savedImageIndexes = new Set<number>();
 
   constructor(
     private petService: PetService,
@@ -171,6 +177,8 @@ export class PetCreationPage {
     this.typeTouched = false;
     this.genderTouched = false;
     this.birthDateTouched = false;
+    this.createdPet = null;
+    this.savedImageIndexes.clear();
   }
 
   get isFormValid(): boolean {
@@ -227,14 +235,16 @@ export class PetCreationPage {
     }
 
     this.isSubmitting = true;
-    const petPayload: CreatePetDto = {
-      ...this.pet,
-      type,
-    };
+    // After a partial save the pet already exists: only the photos that were not stored are sent.
+    const pet$ = this.createdPet
+      ? of(this.createdPet)
+      : this.petService
+          .createPet({ ...this.pet, type } satisfies CreatePetDto)
+          .pipe(tap((pet) => (this.createdPet = pet)));
 
-    this.petService.createPetWithImages(petPayload, this.uploadedImages).subscribe({
-      next: (createdPet) => {
-        console.log('Pet and images created!', createdPet);
+    pet$.pipe(switchMap((pet) => this.uploadPendingImages(pet))).subscribe({
+      next: (pet) => {
+        console.log('Pet and images created!', pet);
         this.router.navigate(['/tabs/home']);
       },
       error: (error) => {
@@ -279,6 +289,31 @@ export class PetCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private uploadPendingImages(pet: Pet): Observable<Pet> {
+    const pendingIndexes = this.uploadedImages
+      .map((_, index) => index)
+      .filter((index) => !this.savedImageIndexes.has(index));
+
+    return this.petService
+      .uploadPetImages(
+        Number(pet.id),
+        pendingIndexes.map((index) => this.uploadedImages[index]),
+      )
+      .pipe(
+        map((saved) => {
+          saved.forEach((isSaved, i) => {
+            if (isSaved) {
+              this.savedImageIndexes.add(pendingIndexes[i]);
+            }
+          });
+          if (saved.includes(false)) {
+            throw new Error('Not every photo was uploaded');
+          }
+          return pet;
+        }),
+      );
   }
 
   private async presentSaveErrorToast() {
