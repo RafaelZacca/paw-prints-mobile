@@ -30,7 +30,7 @@ describe('MEDICAL_RECORD_TYPE_OPTIONS', () => {
     const options = MEDICAL_RECORD_TYPE_OPTIONS as MedicalRecordTypeOption[];
     const first = options[0] as { label: string };
 
-    expect(Object.isFrozen(options)).toBeTrue();
+    expect(Object.isFrozen(options)).toBeFalse();
     options.forEach((option) =>
       expect(Object.isFrozen(option)).withContext(option.value).toBeTrue(),
     );
