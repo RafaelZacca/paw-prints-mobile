@@ -11,6 +11,7 @@ import { loadingInterceptor } from '@interceptors/loading.interceptor';
 import { authInterceptor } from '@interceptors/auth.interceptor';
 import { AuthService } from '@services/auth.service';
 import { SignInNonceService } from '@services/sign-in-nonce.service';
+import { loadRuntimeConfig } from '@services/runtime-config.service';
 
 import { routes } from './app.routes';
 
@@ -20,6 +21,8 @@ export const appConfig: ApplicationConfig = {
     provideIonicAngular(),
     provideRouter(routes, withPreloading(PreloadAllModules)),
     provideHttpClient(withInterceptors([loadingInterceptor, authInterceptor])),
+    // Reads the API URL the container was started with; keeps environment.apiUrl when there is none.
+    provideAppInitializer(loadRuntimeConfig),
     // Handle sign-in deep links from app start, on every page.
     provideAppInitializer(() => {
       inject(AuthService).listenForDeepLink();

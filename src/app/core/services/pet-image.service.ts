@@ -1,14 +1,18 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { environment } from '@environments/environment';
 import { PetImage } from '@models/pet-image.model';
+import { RuntimeConfigService } from './runtime-config.service';
 
 @Injectable({
   providedIn: 'root',
 })
 export class PetImageService {
-  private apiUrl = environment.apiUrl;
+  private readonly runtimeConfig = inject(RuntimeConfigService);
+
+  private get apiUrl(): string {
+    return this.runtimeConfig.apiUrl;
+  }
 
   constructor(private http: HttpClient) {}
 
