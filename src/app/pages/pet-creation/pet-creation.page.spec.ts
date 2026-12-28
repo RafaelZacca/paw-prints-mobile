@@ -1,8 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpRequest, provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular/standalone';
+import { ToastController, provideIonicAngular } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
@@ -16,6 +20,8 @@ describe('PetCreationPage', () => {
   let fixture: ComponentFixture<PetCreationPage>;
   let router: Router;
   let httpTesting: HttpTestingController;
+  let toastController: jasmine.SpyObj<ToastController>;
+  let toast: { present: jasmine.Spy };
 
   const fillForm = () => {
     component.selectPetType(PetTypes.DOG);
@@ -101,6 +107,12 @@ describe('PetCreationPage', () => {
   };
 
   beforeEach(() => {
+    // Never the real controller: an Ionic overlay still animating after Jasmine finishes
+    // makes Karma report "Disconnected".
+    toast = { present: jasmine.createSpy('present').and.resolveTo() };
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo(toast as unknown as HTMLIonToastElement);
+
     TestBed.configureTestingModule({
       imports: [PetCreationPage],
       providers: [
@@ -108,6 +120,7 @@ describe('PetCreationPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ToastController, useValue: toastController },
       ],
     });
 
@@ -310,6 +323,7 @@ describe('PetCreationPage', () => {
       expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
       await render();
       expect(markedFields()).toEqual([]);
+      expect(toastController.create).not.toHaveBeenCalled();
     });
 
     it('should upload one image per photo, in order, after the pet is created', () => {
@@ -332,6 +346,7 @@ describe('PetCreationPage', () => {
       }
 
       expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      expect(toastController.create).not.toHaveBeenCalled();
     });
   });
 
@@ -372,6 +387,96 @@ describe('PetCreationPage', () => {
       expect(router.navigate).toHaveBeenCalledTimes(1);
       expect(component.isSubmitting).toBeTrue();
       expect(submitBtn().disabled).toBeTrue();
+    });
+  });
+
+  describe('when saving fails', () => {
+    afterEach(() => httpTesting.verify());
+
+    const saveErrorToast = {
+      message: 'No pudimos guardar la mascota. Inténtalo de nuevo.',
+      color: 'danger',
+      duration: 3000,
+      position: 'bottom' as const,
+    };
+
+    const failures: { name: string; respond: (req: TestRequest) => void }[] = [
+      {
+        name: 'a 400 validation error',
+        respond: (req) =>
+          req.flush(
+            {
+              message:
+                'Validation failed (name is required; description is required; type is required; breed is required; birthDate is required; gender is required; location is required)',
+              error: 'Bad Request',
+              statusCode: 400,
+            },
+            { status: 400, statusText: 'Bad Request' },
+          ),
+      },
+      {
+        name: 'a 401',
+        respond: (req) => req.flush(null, { status: 401, statusText: 'Unauthorized' }),
+      },
+      {
+        name: 'a 404',
+        respond: (req) => req.flush(null, { status: 404, statusText: 'Not Found' }),
+      },
+      {
+        name: 'a 500',
+        respond: (req) => req.flush(null, { status: 500, statusText: 'Internal Server Error' }),
+      },
+      { name: 'no connection', respond: (req) => req.error(new ProgressEvent('error')) },
+    ];
+
+    for (const { name, respond } of failures) {
+      it(`should show the error toast for ${name}, keep the values and allow a retry`, async () => {
+        spyOn(console, 'error');
+        spyOn(console, 'log');
+        fillForm();
+        component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+        await render();
+
+        component.submitPet();
+        respond(httpTesting.expectOne(isPetPost));
+        await render();
+
+        httpTesting.expectNone(isPetImagePost);
+        expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+        expect(toast.present).toHaveBeenCalledTimes(1);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(component.selectedType).toBe(PetTypes.DOG);
+        expect({ ...component.pet, type: component.selectedType }).toEqual(expectedBody);
+        expect(component.uploadedImages).toEqual(['data:image/jpeg;base64,AAAA']);
+        expect(component.isSubmitting).toBeFalse();
+        expect(submitBtn().disabled).toBeFalse();
+        expect(markedFields()).toEqual([]);
+
+        component.submitPet();
+        const retry = httpTesting.expectOne(isPetPost);
+        expect(retry.request.body).toEqual(expectedBody);
+        retry.flush(createdPet, { status: 201, statusText: 'Created' });
+        httpTesting.expectOne(isPetImagePost).flush({}, { status: 201, statusText: 'Created' });
+
+        expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+      });
+    }
+
+    it('should log, not throw, when the toast itself fails', async () => {
+      const consoleError = spyOn(console, 'error');
+      const toastFailure = new Error('toast failed');
+      toastController.create.and.rejectWith(toastFailure);
+      fillForm();
+
+      component.submitPet();
+      httpTesting
+        .expectOne(isPetPost)
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(consoleError).toHaveBeenCalledWith('Error showing the save error toast', toastFailure);
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
     });
   });
 

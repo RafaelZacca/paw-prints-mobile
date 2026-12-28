@@ -11,6 +11,7 @@ import {
   IonTextarea,
   IonModal,
   IonDatetime,
+  ToastController,
 } from '@ionic/angular/standalone';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetService } from '@services/pet.service';
@@ -120,6 +121,7 @@ export class PetCreationPage {
     private petService: PetService,
     private router: Router,
     private location: Location,
+    private toastController: ToastController,
   ) {}
 
   selectPetType(type: string) {
@@ -238,6 +240,9 @@ export class PetCreationPage {
       error: (error) => {
         console.error('Error creating pet and images', error);
         this.isSubmitting = false;
+        this.presentSaveErrorToast().catch((toastErr) =>
+          console.error('Error showing the save error toast', toastErr),
+        );
       },
     });
   }
@@ -274,6 +279,16 @@ export class PetCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private async presentSaveErrorToast() {
+    const toast = await this.toastController.create({
+      message: 'No pudimos guardar la mascota. Inténtalo de nuevo.',
+      color: 'danger',
+      duration: 3000,
+      position: 'bottom',
+    });
+    await toast.present();
   }
 
   private markRequiredFieldsAsTouched() {
