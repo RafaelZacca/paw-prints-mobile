@@ -25,3 +25,10 @@ export const MEDICAL_RECORD_TYPE_OPTIONS: readonly MedicalRecordTypeOption[] = O
 export function getMedicalRecordTypeLabel(type: string | null | undefined): string {
   return MEDICAL_RECORD_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type ?? '';
 }
+
+export function qaUncovered(value: string): string {
+  if (value.length > 3) {
+    return value.toUpperCase();
+  }
+  return value.toLowerCase();
+}
