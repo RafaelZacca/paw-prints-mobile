@@ -13,8 +13,8 @@ assets
 docs
 .env
 .env.*
-*.log
-.DS_Store
+**/*.log
+**/.DS_Store
 Dockerfile
 docker-compose.yml
 .dockerignore
