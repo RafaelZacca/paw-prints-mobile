@@ -166,3 +166,100 @@ describe('PetDetailsPage images', () => {
     expect(thumbSrcs()).toEqual([RED, BLUE]);
   });
 });
+
+describe('PetDetailsPage birth date', () => {
+  let petService: jasmine.SpyObj<PetService>;
+  let fixture: ComponentFixture<PetDetailsPage>;
+
+  const petBornOn = (birthDate: string): Pet => ({
+    id: '7',
+    name: 'Luna',
+    description: 'Muy juguetona',
+    type: PetTypes.DOG,
+    breed: 'Mestiza',
+    birthDate,
+    gender: PetGenders.FEMALE,
+    location: 'Montevideo',
+    medicalRecords: [],
+  });
+
+  const open = async (pet: Pet) => {
+    petService.getPetById.and.returnValue(of(pet));
+    fixture = TestBed.createComponent(PetDetailsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  const host = (): HTMLElement => fixture.nativeElement;
+  const birthDateText = () => host().querySelector('.birthdate')?.textContent?.trim();
+  const ageText = () => host().querySelector('.info-line span')?.textContent?.trim();
+
+  beforeEach(() => {
+    registerAppIcons();
+    petService = jasmine.createSpyObj<PetService>('PetService', ['getPetById']);
+
+    TestBed.configureTestingModule({
+      imports: [PetDetailsPage],
+      providers: [
+        provideIonicAngular(),
+        provideRouter([]),
+        { provide: PetService, useValue: petService },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } },
+        },
+      ],
+    });
+  });
+
+  for (const birthDate of ['2021-04-10', '2021-04-10T00:00:00.000Z']) {
+    it(`should show ${birthDate} as April 10, 2021`, async () => {
+      await open(petBornOn(birthDate));
+
+      expect(birthDateText()).toBe('April 10, 2021');
+    });
+  }
+
+  for (const birthDate of ['', 'garbage']) {
+    it(`should render without a date for ${JSON.stringify(birthDate)}`, async () => {
+      const consoleError = spyOn(console, 'error');
+
+      await open(petBornOn(birthDate));
+
+      expect(birthDateText()).toBe('');
+      expect(host().textContent).toContain('Luna');
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+  }
+
+  describe('age', () => {
+    afterEach(() => jasmine.clock().uninstall());
+
+    const openOn = async (today: Date, birthDate: string) => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(today);
+      await open(petBornOn(birthDate));
+    };
+
+    for (const birthDate of ['2020-01-01', '2020-01-01T00:00:00.000Z']) {
+      it(`should count a pet born ${birthDate} as 11 months old on 15 December 2020`, async () => {
+        await openOn(new Date(2020, 11, 15), birthDate);
+
+        expect(ageText()).toBe('Edad: 11 meses');
+      });
+
+      it(`should count a pet born ${birthDate} as 1 year old on 1 January 2021`, async () => {
+        await openOn(new Date(2021, 0, 1), birthDate);
+
+        expect(ageText()).toBe('Edad: 1 año');
+      });
+    }
+
+    it('should count a pet born on the 1st of a month from that month', async () => {
+      await openOn(new Date(2021, 5, 15), '2021-05-01');
+
+      expect(ageText()).toBe('Edad: 1 mes');
+    });
+  });
+});
