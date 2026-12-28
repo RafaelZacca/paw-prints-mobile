@@ -109,6 +109,17 @@ describe('PetCreationPage', () => {
     fixture.detectChanges();
   };
 
+  // Ionic moves a presented sheet to <body>, so the fixture teardown does not remove it. Every
+  // sheet a test opened is closed and removed here, so none is left for later specs.
+  const removeDatePickerSheets = async () => {
+    for (const sheet of Array.from(
+      document.querySelectorAll<HTMLIonModalElement>('ion-modal.date-picker-sheet'),
+    )) {
+      await sheet.dismiss().catch(() => undefined);
+      sheet.remove();
+    }
+  };
+
   beforeEach(() => {
     // Never the real controller: an Ionic overlay still animating after Jasmine finishes
     // makes Karma report "Disconnected".
@@ -119,7 +130,8 @@ describe('PetCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [PetCreationPage],
       providers: [
-        provideIonicAngular(),
+        // No animations, so no date picker sheet is still animating when a test ends.
+        provideIonicAngular({ animated: false }),
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -345,6 +357,7 @@ describe('PetCreationPage', () => {
 
   describe('birth date', () => {
     afterEach(() => httpTesting.verify());
+    afterEach(removeDatePickerSheets);
 
     const birthDateLabel = () =>
       host()

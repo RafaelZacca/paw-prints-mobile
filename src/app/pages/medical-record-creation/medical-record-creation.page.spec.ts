@@ -69,6 +69,17 @@ describe('MedicalRecordCreationPage', () => {
     fixture.detectChanges();
   };
 
+  // Ionic moves a presented sheet to <body>, so the fixture teardown does not remove it. Every
+  // sheet a test opened is closed and removed here, so none is left for later specs.
+  const removeDatePickerSheets = async () => {
+    for (const sheet of Array.from(
+      document.querySelectorAll<HTMLIonModalElement>('ion-modal.date-picker-sheet'),
+    )) {
+      await sheet.dismiss().catch(() => undefined);
+      sheet.remove();
+    }
+  };
+
   beforeEach(() => {
     medicalRecordService = jasmine.createSpyObj<MedicalRecordService>('MedicalRecordService', [
       'createMedicalRecord',
@@ -93,7 +104,8 @@ describe('MedicalRecordCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [MedicalRecordCreationPage],
       providers: [
-        provideIonicAngular(),
+        // No animations, so no date picker sheet is still animating when a test ends.
+        provideIonicAngular({ animated: false }),
         provideRouter([]),
         { provide: MedicalRecordService, useValue: medicalRecordService },
         { provide: ToastController, useValue: toastController },
@@ -340,6 +352,8 @@ describe('MedicalRecordCreationPage', () => {
   });
 
   describe('record date', () => {
+    afterEach(removeDatePickerSheets);
+
     const dateLabel = () =>
       host()
         .querySelector('ion-item:has(ion-icon[name="calendar-outline"]) ion-label')
