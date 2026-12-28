@@ -104,6 +104,53 @@ npx cap open ios
 
 > To refresh only the iOS pods: `cd ios/App && bundle exec pod install`.
 
+## 🐳 Run the web app with Docker
+
+Run the web app in a container, with no Node or Ionic on your machine. The image is the production build served by nginx as a non-root user: content-hashed bundles are cached long-term, and everything else is revalidated on every use.
+
+### Prerequisites
+
+- Docker Desktop (or another engine, such as Colima) with Docker Compose v2
+- [paw-prints-api](https://github.com/RafaelZacca/paw-prints-api) running first, as its README says. It serves `http://localhost:3000`, where the app sends its requests by default.
+
+### Start
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:4200.
+
+```bash
+docker compose ps            # the web service is "healthy"
+docker compose logs -f web   # follow the web server logs
+```
+
+### Stop and rebuild
+
+```bash
+docker compose down           # stop and remove the container
+docker compose up -d --build  # rebuild after pulling changes
+```
+
+### Settings
+
+Set these in your shell or in a `.env` file next to `docker-compose.yml`:
+
+| Variable   | Default                 | Description                                                                                                                                                                                                                                                                                      |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `API_URL`  | `http://localhost:3000` | The URL your browser uses to reach the API. It's read when the container starts, so changing it only needs `docker compose up -d` (the container is recreated), not a rebuild. Only `http://` or `https://` URLs are accepted; anything else stops the container with an error naming `API_URL`. |
+| `WEB_PORT` | `4200`                  | The host port of the web app, bound to `127.0.0.1`.                                                                                                                                                                                                                                              |
+
+### Ports
+
+- If you change `WEB_PORT`, set the API's `WEB_REDIRECT_URL` to the same port (for example `http://localhost:4300`) and recreate the API, or sign-in returns to the wrong address.
+- `npm start` and the container both use port 4200, so stop one before starting the other.
+
+### Google sign-in
+
+Completing a real Google sign-in needs real Google OAuth credentials configured in the API (see its README). Without them you reach the login screen only.
+
 ## 🔐 Authentication
 
 The app uses Google OAuth for login.
