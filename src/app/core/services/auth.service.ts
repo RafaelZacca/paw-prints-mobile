@@ -1,13 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpContext, HttpContextToken, HttpErrorResponse } from '@angular/common/http';
 import { NavController, ToastController } from '@ionic/angular/standalone';
-import { environment } from '@environments/environment';
 import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { LoaderService } from './loader.service';
+import { RuntimeConfigService } from './runtime-config.service';
 import { SignInNonceService } from './sign-in-nonce.service';
 import { UserService } from './user.service';
 
@@ -128,6 +128,7 @@ export class AuthService {
   private toastController = inject(ToastController);
   private loaderService = inject(LoaderService);
   private signInNonce = inject(SignInNonceService);
+  private runtimeConfig = inject(RuntimeConfigService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
   /** The last token endSession() was asked to end, so it ends each session once. */
   private endedSessionToken: string | null = null;
@@ -373,7 +374,7 @@ export class AuthService {
   async loginWithGoogle() {
     try {
       const nonce = await this.signInNonce.start();
-      const loginUrl = `${environment.apiUrl}/auth/google`;
+      const loginUrl = `${this.runtimeConfig.apiUrl}/auth/google`;
 
       if (this.capacitor.isNativePlatform()) {
         await this.browser.open({ url: `${loginUrl}?state=mobile&nonce=${nonce}` });
