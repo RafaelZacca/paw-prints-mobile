@@ -4,6 +4,7 @@ import { provideIonicAngular } from '@ionic/angular/standalone';
 import { of, throwError } from 'rxjs';
 import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
+import { AuthService } from '@services/auth.service';
 
 import { ProfilePage } from './profile.page';
 
@@ -13,6 +14,7 @@ describe('ProfilePage', () => {
   let component: ProfilePage;
   let fixture: ComponentFixture<ProfilePage>;
   let userService: jasmine.SpyObj<UserService>;
+  let authService: jasmine.SpyObj<AuthService>;
 
   const user: User = {
     id: '1',
@@ -25,10 +27,16 @@ describe('ProfilePage', () => {
   beforeEach(() => {
     userService = jasmine.createSpyObj<UserService>('UserService', ['getProfile']);
     userService.getProfile.and.returnValue(of(user));
+    authService = jasmine.createSpyObj<AuthService>('AuthService', ['signOut']);
+    authService.signOut.and.resolveTo();
 
     TestBed.configureTestingModule({
       imports: [ProfilePage],
-      providers: [provideIonicAngular(), { provide: UserService, useValue: userService }],
+      providers: [
+        provideIonicAngular(),
+        { provide: UserService, useValue: userService },
+        { provide: AuthService, useValue: authService },
+      ],
     });
 
     fixture = TestBed.createComponent(ProfilePage);
@@ -44,6 +52,8 @@ describe('ProfilePage', () => {
   const text = (): string => fixture.nativeElement.textContent;
   const petCount = (): string | undefined =>
     fixture.nativeElement.querySelector('.info-item:last-child span')?.textContent.trim();
+  const signOutButton = (): HTMLElement | null =>
+    fixture.nativeElement.querySelector('ion-button.sign-out-button');
 
   afterEach(() => {
     localStorage.removeItem(storageKey);
@@ -133,4 +143,30 @@ describe('ProfilePage', () => {
       jasmine.any(HttpErrorResponse),
     );
   });
+
+  it('should offer "Cerrar sesión" once the profile has loaded, and sign out when tapped', () => {
+    enter();
+
+    expect(signOutButton()?.textContent?.trim()).toBe('Cerrar sesión');
+
+    signOutButton()?.click();
+
+    expect(authService.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  for (const status of [500, 0]) {
+    it(`should still offer "Cerrar sesión" when the profile fails with status ${status}`, () => {
+      spyOn(console, 'error');
+      userService.getProfile.and.returnValue(throwError(() => new HttpErrorResponse({ status })));
+
+      enter();
+
+      expect(component.user).toBeUndefined();
+      expect(signOutButton()?.textContent?.trim()).toBe('Cerrar sesión');
+
+      signOutButton()?.click();
+
+      expect(authService.signOut).toHaveBeenCalledTimes(1);
+    });
+  }
 });

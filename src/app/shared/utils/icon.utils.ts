@@ -21,6 +21,7 @@ import {
   bandageOutline,
   cameraOutline,
   helpOutline,
+  logOutOutline,
 } from 'ionicons/icons';
 
 /**
@@ -53,5 +54,6 @@ export function registerAppIcons(): void {
     'bandage-outline': bandageOutline,
     'camera-outline': cameraOutline,
     'help-outline': helpOutline,
+    'log-out-outline': logOutOutline,
   });
 }

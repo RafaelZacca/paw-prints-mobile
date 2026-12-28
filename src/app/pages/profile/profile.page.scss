@@ -84,6 +84,18 @@ ion-content.profile-content {
     height: 50px;
   }
 
+  .sign-out-button {
+    --border-radius: 50px;
+    --border-color: #60c5ba;
+    --color: #60c5ba;
+    font-size: 18px;
+    font-weight: bold;
+    height: 50px;
+    width: 80%;
+    max-width: 300px;
+    margin: 16px auto;
+  }
+
   span {
     color: #000000;
   }

@@ -1,7 +1,8 @@
 import { Component } from '@angular/core';
-import { IonContent, IonIcon } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
+import { AuthService } from '@services/auth.service';
 import { CommonModule } from '@angular/common';
 
 @Component({
@@ -9,13 +10,16 @@ import { CommonModule } from '@angular/common';
   templateUrl: './profile.page.html',
   styleUrls: ['./profile.page.scss'],
   standalone: true,
-  imports: [IonIcon, IonContent, CommonModule],
+  imports: [IonButton, IonIcon, IonContent, CommonModule],
 })
 export class ProfilePage {
   public user: User | undefined = undefined;
   public defaultAvatar = 'assets/images/default-avatar.png';
 
-  constructor(private userService: UserService) {}
+  constructor(
+    private userService: UserService,
+    private authService: AuthService,
+  ) {}
 
   /** Runs on every entry to the tab, the first included. */
   ionViewWillEnter() {
@@ -32,5 +36,9 @@ export class ProfilePage {
         console.error('Failed to load profile', error);
       },
     });
+  }
+
+  signOut() {
+    void this.authService.signOut();
   }
 }
