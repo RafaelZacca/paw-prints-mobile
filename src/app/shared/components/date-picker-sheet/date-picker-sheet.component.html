@@ -1,0 +1,7 @@
+<ion-modal class="date-picker-sheet" [isOpen]="isOpen" [breakpoints]="breakpoints" [initialBreakpoint]="1"
+  (didDismiss)="closed.emit()">
+  <ng-template>
+    <ion-datetime presentation="date" [value]="value || null" [showDefaultButtons]="true" [cancelText]="cancelText"
+      [doneText]="doneText" (ionChange)="onConfirm($event)"></ion-datetime>
+  </ng-template>
+</ion-modal>

@@ -1,0 +1,35 @@
+import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { DatetimeCustomEvent, IonDatetime, IonModal } from '@ionic/angular/standalone';
+
+/**
+ * A calendar in a bottom sheet with Cancelar and Listo buttons.
+ *
+ * With its buttons shown, `ion-datetime` keeps day taps, the arrows and the month/year wheel
+ * to itself and only commits on Listo, so `valueChange` fires for a confirmed date only.
+ * Cancelar, a tap outside or a swipe down close the sheet and leave the value as it was.
+ */
+@Component({
+  selector: 'app-date-picker-sheet',
+  standalone: true,
+  imports: [IonModal, IonDatetime],
+  templateUrl: './date-picker-sheet.component.html',
+})
+export class DatePickerSheetComponent {
+  @Input() isOpen = false;
+  // The stored date, '' when there is none.
+  @Input() value = '';
+  @Output() valueChange = new EventEmitter<string>();
+  // Emitted however the sheet closes.
+  @Output() closed = new EventEmitter<void>();
+
+  readonly breakpoints = [0, 1];
+  readonly cancelText = 'Cancelar';
+  readonly doneText = 'Listo';
+
+  onConfirm(event: DatetimeCustomEvent) {
+    const value = event.detail.value;
+    if (typeof value === 'string') {
+      this.valueChange.emit(value);
+    }
+  }
+}
