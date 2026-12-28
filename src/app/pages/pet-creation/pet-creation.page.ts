@@ -1,6 +1,6 @@
 import { Component, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import {
   IonContent,
   IonButton,
@@ -21,6 +21,7 @@ import { getPetIcon } from '@shared/utils/pet.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
 import { Capacitor } from '@capacitor/core';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
+import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 
 @Component({
   selector: 'app-pet-creation',
@@ -39,11 +40,16 @@ import { CreatePetDto } from '@shared/dtos/create-pet.dto';
     IonTextarea,
     IonModal,
     IonDatetime,
+    NotBlankValidatorDirective,
   ],
 })
 export class PetCreationPage {
   @ViewChild('birthDateModal') birthDateModal!: IonModal;
   @ViewChild('fileInput', { static: false }) fileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('nameModel') nameModel!: NgModel;
+  @ViewChild('locationModel') locationModel!: NgModel;
+  @ViewChild('breedModel') breedModel!: NgModel;
+  @ViewChild('descriptionModel') descriptionModel!: NgModel;
   showBirthDateModal = false;
   pet = {
     name: '',
@@ -101,6 +107,13 @@ export class PetCreationPage {
   uploadedImages: string[] = [];
   selectedDefaultImage = 'assets/images/default-pet.png';
 
+  // The type can't be un-selected, so it only counts as touched after a submit tap.
+  typeTouched = false;
+  // The gender can't be un-selected either, so it only counts as touched after a submit tap.
+  genderTouched = false;
+  // Set when the date picker is closed (with or without a date) or after a submit tap.
+  birthDateTouched = false;
+
   constructor(
     private petService: PetService,
     private router: Router,
@@ -151,12 +164,61 @@ export class PetCreationPage {
     };
     this.selectedType = null;
     this.uploadedImages = [];
+    this.typeTouched = false;
+    this.genderTouched = false;
+    this.birthDateTouched = false;
+  }
+
+  get isFormValid(): boolean {
+    return (
+      this.selectedType !== null &&
+      !isBlank(this.pet.name) &&
+      !isBlank(this.pet.birthDate) &&
+      !isBlank(this.pet.location) &&
+      !isBlank(this.pet.gender) &&
+      !isBlank(this.pet.breed) &&
+      !isBlank(this.pet.description)
+    );
+  }
+
+  get isTypeMissing(): boolean {
+    return this.typeTouched && this.selectedType === null;
+  }
+
+  get isGenderMissing(): boolean {
+    return this.genderTouched && isBlank(this.pet.gender);
+  }
+
+  get isBirthDateMissing(): boolean {
+    return this.birthDateTouched && isBlank(this.pet.birthDate);
+  }
+
+  get isNameMissing(): boolean {
+    return !!this.nameModel?.touched && isBlank(this.pet.name);
+  }
+
+  get isLocationMissing(): boolean {
+    return !!this.locationModel?.touched && isBlank(this.pet.location);
+  }
+
+  get isBreedMissing(): boolean {
+    return !!this.breedModel?.touched && isBlank(this.pet.breed);
+  }
+
+  get isDescriptionMissing(): boolean {
+    return !!this.descriptionModel?.touched && isBlank(this.pet.description);
   }
 
   submitPet() {
+    const type = this.selectedType;
+    if (!this.isFormValid || type === null) {
+      this.markRequiredFieldsAsTouched();
+      return;
+    }
+
     const petPayload: CreatePetDto = {
       ...this.pet,
-      type: this.selectedType,
+      type,
     };
 
     this.petService.createPetWithImages(petPayload, this.uploadedImages).subscribe({
@@ -178,6 +240,11 @@ export class PetCreationPage {
     this.showBirthDateModal = false;
   }
 
+  onBirthDateModalDismissed() {
+    this.showBirthDateModal = false;
+    this.birthDateTouched = true;
+  }
+
   triggerFileInput() {
     this.fileInput.nativeElement.click();
   }
@@ -197,5 +264,15 @@ export class PetCreationPage {
 
   goBack() {
     this.location.back();
+  }
+
+  private markRequiredFieldsAsTouched() {
+    this.typeTouched = true;
+    this.genderTouched = true;
+    this.birthDateTouched = true;
+    this.nameModel.control.markAsTouched();
+    this.locationModel.control.markAsTouched();
+    this.breedModel.control.markAsTouched();
+    this.descriptionModel.control.markAsTouched();
   }
 }
