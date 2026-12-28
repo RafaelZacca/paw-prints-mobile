@@ -113,6 +113,8 @@ export class PetCreationPage {
   genderTouched = false;
   // Set when the date picker is closed (with or without a date) or after a submit tap.
   birthDateTouched = false;
+  // True while a save is in flight (and while navigating away after a successful one).
+  isSubmitting = false;
 
   constructor(
     private petService: PetService,
@@ -210,12 +212,19 @@ export class PetCreationPage {
   }
 
   submitPet() {
+    // Checked here, not only through [disabled]: two taps in the same frame both reach this
+    // handler before change detection re-renders the button.
+    if (this.isSubmitting) {
+      return;
+    }
+
     const type = this.selectedType;
     if (!this.isFormValid || type === null) {
       this.markRequiredFieldsAsTouched();
       return;
     }
 
+    this.isSubmitting = true;
     const petPayload: CreatePetDto = {
       ...this.pet,
       type,
@@ -228,6 +237,7 @@ export class PetCreationPage {
       },
       error: (error) => {
         console.error('Error creating pet and images', error);
+        this.isSubmitting = false;
       },
     });
   }

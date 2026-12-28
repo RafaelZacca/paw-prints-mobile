@@ -101,7 +101,8 @@
       <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">Campo obligatorio</div>
 
       <!-- Buttons -->
-      <ion-button class="add-pet-button" expand="block" fill="outline" (click)="submitPet()">
+      <ion-button class="add-pet-button" expand="block" fill="outline" [disabled]="isSubmitting"
+        (click)="submitPet()">
         ¡Terminamos!
       </ion-button>
     </div>

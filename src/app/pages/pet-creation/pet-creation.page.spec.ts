@@ -335,6 +335,46 @@ describe('PetCreationPage', () => {
     });
   });
 
+  describe('while saving', () => {
+    afterEach(() => httpTesting.verify());
+
+    it('should send one request for rapid taps and keep the button disabled only while it is in flight', async () => {
+      spyOn(console, 'error');
+      fillForm();
+      await render();
+      expect(submitBtn().disabled).toBeFalse();
+
+      component.submitPet();
+      component.submitPet();
+      component.submitPet();
+      await render();
+
+      const req = httpTesting.expectOne(isPetPost);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+
+      req.flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(component.isSubmitting).toBeFalse();
+      expect(submitBtn().disabled).toBeFalse();
+    });
+
+    it('should stay disabled after a successful save while navigating away', async () => {
+      spyOn(console, 'log');
+      fillForm();
+
+      component.submitPet();
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      await render();
+
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+      expect(component.isSubmitting).toBeTrue();
+      expect(submitBtn().disabled).toBeTrue();
+    });
+  });
+
   describe('uploadPhoto', () => {
     let getPhoto: jasmine.Spy;
     let getPlatform: jasmine.Spy;
