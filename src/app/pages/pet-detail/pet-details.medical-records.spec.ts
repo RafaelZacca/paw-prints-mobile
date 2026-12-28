@@ -59,6 +59,9 @@ describe('PetDetailsPage medical records', () => {
   const cards = () => Array.from(host().querySelectorAll<HTMLElement>('.medical-card'));
   const typeLines = () =>
     cards().map((card) => card.querySelector('.sub')?.textContent?.trim() ?? null);
+  const dateLines = () =>
+    cards().map((card) => card.querySelector('.record-date')?.textContent?.trim() ?? null);
+  const titles = () => cards().map((card) => card.querySelector('h3')?.textContent?.trim());
 
   beforeEach(() => {
     registerAppIcons();
@@ -150,5 +153,105 @@ describe('PetDetailsPage medical records', () => {
     expect(section?.querySelector('.add-medical-record-button')?.textContent?.trim()).toBe(
       'Nuevo registro',
     );
+  });
+
+  it('should show each record its own date as dd-MM-yyyy, in the order received', async () => {
+    await open(
+      pet([
+        record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10' }),
+        record(2, MedicalRecordTypes.CHECKUP, { date: '2025-06-05' }),
+        record(3, MedicalRecordTypes.SURGERY, { date: '2024-11-30' }),
+      ]),
+    );
+
+    expect(dateLines()).toEqual(['10-01-2026', '05-06-2025', '30-11-2024']);
+    expect(titles()).toEqual(['Registro 1', 'Registro 2', 'Registro 3']);
+  });
+
+  it('should show the stored calendar day whatever the time zone', async () => {
+    await open(
+      pet([
+        record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-01' }),
+        record(2, MedicalRecordTypes.CHECKUP, { date: '2026-03-01' }),
+        record(3, MedicalRecordTypes.SURGERY, { date: '2025-12-31' }),
+        record(4, MedicalRecordTypes.VACCINE, { date: '2026-03-01T00:00:00.000Z' }),
+      ]),
+    );
+
+    expect(dateLines()).toEqual(['01-01-2026', '01-03-2026', '31-12-2025', '01-03-2026']);
+  });
+
+  describe('with a missing or invalid date', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 5, 15));
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    it('should leave the date out of that card and keep the rest of the screen', async () => {
+      const consoleError = spyOn(console, 'error');
+      const { date: _date, ...noDate } = record(1, MedicalRecordTypes.VACCINE);
+
+      await open(
+        pet([
+          noDate as MedicalRecord,
+          record(2, MedicalRecordTypes.CHECKUP, { date: null as unknown as string }),
+          record(3, MedicalRecordTypes.SURGERY, { date: '' }),
+          record(4, MedicalRecordTypes.VACCINE, { date: '2026-02-30' }),
+          record(5, MedicalRecordTypes.CHECKUP, { date: 'garbage' }),
+          record(6, MedicalRecordTypes.SURGERY, { date: '2026-01-10' }),
+        ]),
+      );
+
+      expect(cards().length).toBe(6);
+      expect(titles()).toEqual([1, 2, 3, 4, 5, 6].map((id) => `Registro ${id}`));
+      expect(typeLines()).toEqual(['Vacuna', 'Chequeo', 'Cirugía', 'Vacuna', 'Chequeo', 'Cirugía']);
+      cards().forEach((card, i) => {
+        expect(card.querySelector('.medical-text p:last-child')?.textContent?.trim())
+          .withContext(`card ${i + 1}`)
+          .toBe(`Detalle ${i + 1}`);
+      });
+      expect(dateLines()).toEqual([null, null, null, null, null, '10-01-2026']);
+      expect(cards().filter((card) => card.querySelector('.record-dates')).length).toBe(1);
+
+      const text = host().querySelector('.medical-info-section')?.textContent ?? '';
+      for (const unwanted of ['Invalid Date', 'NaN', '15-06-2026']) {
+        expect(text).withContext(unwanted).not.toContain(unwanted);
+      }
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should keep the date on one line', async () => {
+    await open(pet([record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10' })]));
+
+    // The page's elements only get computed styles once ion-content has rendered its slot.
+    const content = host().querySelector('ion-content')!;
+    for (let i = 0; !content.shadowRoot?.querySelector('slot') && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    const date = cards()[0].querySelector<HTMLElement>('.record-date')!;
+    expect(getComputedStyle(date).whiteSpace).toBe('nowrap');
+  });
+
+  it('should show the date of a record added while away when the page is entered again', async () => {
+    await open(pet([record(1, MedicalRecordTypes.VACCINE, { date: '2025-06-05' })]));
+
+    petService.getPetById.and.returnValue(
+      of(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2025-06-05' }),
+          record(2, MedicalRecordTypes.CHECKUP, { date: '2026-01-10' }),
+        ]),
+      ),
+    );
+    fixture.componentInstance.ionViewWillEnter();
+    fixture.detectChanges();
+
+    expect(dateLines()).toEqual(['05-06-2025', '10-01-2026']);
   });
 });
