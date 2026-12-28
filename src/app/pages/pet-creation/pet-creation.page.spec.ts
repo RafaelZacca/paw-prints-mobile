@@ -415,10 +415,6 @@ describe('PetCreationPage', () => {
           ),
       },
       {
-        name: 'a 401',
-        respond: (req) => req.flush(null, { status: 401, statusText: 'Unauthorized' }),
-      },
-      {
         name: 'a 404',
         respond: (req) => req.flush(null, { status: 404, statusText: 'Not Found' }),
       },
@@ -524,6 +520,62 @@ describe('PetCreationPage', () => {
       }
 
       expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
+    });
+
+    it('should leave a 401 on saving the pet to the session handler and show no toast', async () => {
+      const consoleError = spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      httpTesting.expectNone(isPetImagePost);
+      expect(toastController.create).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Error creating pet and images',
+        jasmine.objectContaining({ status: 401 }),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+    });
+
+    it('should leave a 401 on a photo upload to the session handler and show no toast', async () => {
+      const consoleError = spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      httpTesting
+        .expectOne(isPetImagePost)
+        .flush(null, { status: 401, statusText: 'Unauthorized' });
+      await render();
+
+      expect(toastController.create).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Error creating pet and images',
+        jasmine.objectContaining({ status: 401 }),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(component.isSubmitting).toBeFalse();
+    });
+
+    it('should still show the toast when a photo upload fails with another status', async () => {
+      spyOn(console, 'error');
+      fillForm();
+      component.uploadedImages = ['data:image/jpeg;base64,AAAA'];
+
+      component.submitPet();
+      httpTesting.expectOne(isPetPost).flush(createdPet, { status: 201, statusText: 'Created' });
+      httpTesting
+        .expectOne(isPetImagePost)
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await render();
+
+      expect(toastController.create).toHaveBeenCalledOnceWith(saveErrorToast);
+      expect(router.navigate).not.toHaveBeenCalled();
     });
 
     it('should log, not throw, when the toast itself fails', async () => {

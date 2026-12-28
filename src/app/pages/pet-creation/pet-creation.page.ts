@@ -20,6 +20,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
 import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
+import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { Capacitor } from '@capacitor/core';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
 import { Pet } from '@models/pet.model';
@@ -250,6 +251,10 @@ export class PetCreationPage {
       error: (error) => {
         console.error('Error creating pet and images', error);
         this.isSubmitting = false;
+        // The session handler ends the session on a 401 and shows its own message.
+        if (isUnauthorized(error)) {
+          return;
+        }
         this.presentSaveErrorToast().catch((toastErr) =>
           console.error('Error showing the save error toast', toastErr),
         );
