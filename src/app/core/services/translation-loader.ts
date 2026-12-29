@@ -26,9 +26,10 @@ export const TRANSLATIONS_TIMEOUT_MS = 5_000;
 
 /**
  * Loads the translation file for the app language and sets the page's `lang` to it. Meant for
- * an app initializer, so the text is there before the first screen and `instant()` can be used
- * from then on. The file is read straight from the backend, past the interceptors (see the
- * loader set-up in app.config.ts): no bearer token is attached and no loading spinner shows.
+ * an app initializer, so the text is there before the first screen and pages can use `instant()`.
+ * Code started by another initializer may run before the file arrives and must use `getAsync()`.
+ * The file is read straight from the backend, past the interceptors (see the loader set-up in
+ * app.config.ts): no bearer token is attached and no loading spinner shows.
  * It never rejects, so the app starts anyway: the HTTP loader reports a missing or unreadable
  * file as a warning, and a file slower than the timeout is logged here (it is still used if it
  * arrives later).

@@ -28,7 +28,10 @@ import {
   createSignInNonce,
 } from './sign-in-nonce.service';
 import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
-import { provideTestTranslations } from '../testing/translate';
+import { TRANSLATION_FILES, provideTestTranslations } from '../testing/translate';
+import { TRANSLATIONS_PATH } from './translation-loader';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { AppLanguage } from '@shared/utils/app-language.utils';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -1351,5 +1354,53 @@ describe('isTokenUsable', () => {
   it('should use the current time by default', () => {
     expect(isTokenUsable(jwtWith({ exp: nowInSeconds() + 60 }))).toBeTrue();
     expect(isTokenUsable(jwtWith({ exp: nowInSeconds() - 60 }))).toBeFalse();
+  });
+});
+
+describe('AuthService toasts while the language file is loading', () => {
+  let httpTesting: HttpTestingController;
+  let spies: ReturnType<typeof ionicSpies>;
+
+  beforeEach(() => {
+    spies = ionicSpies();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NavController, useValue: spies.navCtrl },
+        { provide: ToastController, useValue: spies.toastController },
+        // The app's loader, not the synchronous one the other specs use.
+        provideTranslateService({
+          loader: provideTranslateHttpLoader({
+            prefix: TRANSLATIONS_PATH,
+            suffix: '.json',
+            useHttpBackend: true,
+          }),
+        }),
+      ],
+    });
+    httpTesting = TestBed.inject(HttpTestingController);
+    spyOn(console, 'warn');
+  });
+
+  afterEach(() => httpTesting.verify());
+
+  it('should wait for the file before saying that sign-in failed, never showing the key', async () => {
+    // Start-up has asked for the Spanish file, which has not arrived yet.
+    TestBed.inject(TranslateService).use('es').subscribe();
+    const request = httpTesting.expectOne(`${TRANSLATIONS_PATH}es.json`);
+
+    // A sign-in link that opened the app is rejected meanwhile.
+    await TestBed.inject(AuthService).acceptSignIn({ token: 'abc', nonce: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+
+    request.flush(TRANSLATION_FILES.es);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: SIGN_IN_REJECTED_MESSAGE }),
+    );
+    expect(spies.toast.present).toHaveBeenCalledTimes(1);
   });
 });

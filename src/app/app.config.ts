@@ -37,7 +37,8 @@ export const appConfig: ApplicationConfig = {
         useHttpBackend: true,
       }),
     }),
-    // Loads the UI text before the first screen. Pages and services call instant() relying on this.
+    // Loads the UI text before the first screen, so pages can call instant(). It runs alongside the
+    // other initializers, so code they start (sign-in deep links) must wait with getAsync() instead.
     provideAppInitializer(loadTranslations),
     // Handle sign-in deep links from app start, on every page.
     provideAppInitializer(() => {

@@ -306,11 +306,15 @@ export class AuthService {
     return false;
   }
 
-  /** Shows a short message, in the app language, at the bottom of the screen. Never throws. */
+  /**
+   * Shows a short message, in the app language, at the bottom of the screen. Never throws.
+   * Waits for the language file: a sign-in link that opens the app can be handled while it is
+   * still loading.
+   */
   private async presentToast(messageKey: string): Promise<void> {
     try {
       const toast = await this.toastController.create({
-        message: this.translate.instant(messageKey),
+        message: await this.translate.getAsync(messageKey),
         duration: 3000,
         position: 'bottom',
         color: 'medium',
