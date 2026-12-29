@@ -1,4 +1,4 @@
-import { ApplicationConfig, inject, provideAppInitializer } from '@angular/core';
+import { ApplicationConfig, LOCALE_ID, inject, provideAppInitializer } from '@angular/core';
 import {
   RouteReuseStrategy,
   provideRouter,
@@ -12,6 +12,10 @@ import { authInterceptor } from '@interceptors/auth.interceptor';
 import { AuthService } from '@services/auth.service';
 import { SignInNonceService } from '@services/sign-in-nonce.service';
 import { loadRuntimeConfig } from '@services/runtime-config.service';
+import { APP_LANGUAGE, TRANSLATIONS_PATH, loadTranslations } from '@services/translation-loader';
+import { APP_LOCALES } from '@shared/utils/app-language.utils';
+import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 
 import { routes } from './app.routes';
 
@@ -23,6 +27,18 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([loadingInterceptor, authInterceptor])),
     // Reads the API URL the container was started with; keeps environment.apiUrl when there is none.
     provideAppInitializer(loadRuntimeConfig),
+    // Dates follow the UI language: "5 de marzo de 2026" or "March 5, 2026".
+    { provide: LOCALE_ID, useFactory: () => APP_LOCALES[inject(APP_LANGUAGE)] },
+    // The translation files are read straight from the backend, so no token or spinner goes with them.
+    provideTranslateService({
+      loader: provideTranslateHttpLoader({
+        prefix: TRANSLATIONS_PATH,
+        suffix: '.json',
+        useHttpBackend: true,
+      }),
+    }),
+    // Loads the UI text before the first screen. Pages and services call instant() relying on this.
+    provideAppInitializer(loadTranslations),
     // Handle sign-in deep links from app start, on every page.
     provideAppInitializer(() => {
       inject(AuthService).listenForDeepLink();

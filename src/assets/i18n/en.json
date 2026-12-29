@@ -1,0 +1,102 @@
+{
+  "age": {
+    "month": "{{count}} month",
+    "months": "{{count}} months",
+    "newborn": "Newborn",
+    "year": "{{count}} year",
+    "years": "{{count}} years"
+  },
+  "alt": {
+    "catLogo": "Cat logo",
+    "dogLogo": "Dog logo",
+    "googleLogo": "Google logo",
+    "medicalRecordImage": "Medical record image",
+    "petImage": "Pet image",
+    "petPhoto": "Pet photo",
+    "profilePicture": "Profile picture",
+    "stethoscope": "Stethoscope picture"
+  },
+  "auth": {
+    "sessionEnded": "Your session has ended. Please sign in again.",
+    "signInRejected": "We couldn't sign you in. Please try again."
+  },
+  "common": {
+    "description": "Description",
+    "required": "Required field",
+    "submit": "All done!"
+  },
+  "datePicker": {
+    "cancel": "Cancel",
+    "done": "Done"
+  },
+  "genders": {
+    "FEMALE": "Female",
+    "MALE": "Male"
+  },
+  "home": {
+    "myPets": "My pets",
+    "newPet": "New pet!"
+  },
+  "info": {
+    "description": "With PAW PRINTS we help you keep a record of the medical history of all your pets, and so we help you care for them, sharing the love for them",
+    "version": "Version 0.1"
+  },
+  "login": {
+    "about": "About",
+    "signIn": "Sign in"
+  },
+  "petDetails": {
+    "age": "Age: {{age}}",
+    "medicalInfo": "Medical information",
+    "newRecord": "New record",
+    "noRecords": "None yet",
+    "photos": "Photos"
+  },
+  "petForm": {
+    "birthDate": "Date of birth",
+    "breed": "Breed",
+    "location": "Location",
+    "name": "Name",
+    "saveError": "We couldn't save the pet. Please try again.",
+    "title": "New pet"
+  },
+  "petTypes": {
+    "BIRD": "Bird",
+    "CAT": "Cat",
+    "COW": "Cow",
+    "DOG": "Dog",
+    "FISH": "Fish",
+    "GOAT": "Goat",
+    "HORSE": "Horse",
+    "PIG": "Pig",
+    "REPTILE": "Reptile",
+    "RODENT": "Rodent",
+    "SHEEP": "Sheep"
+  },
+  "photoPrompt": {
+    "camera": "Take photo",
+    "cancel": "Cancel",
+    "header": "Photo",
+    "library": "Choose from library"
+  },
+  "profile": {
+    "since": "Since {{date}}",
+    "signOut": "Sign out"
+  },
+  "recordForm": {
+    "date": "Record date",
+    "name": "Name",
+    "saveError": "We couldn't save the record. Please try again.",
+    "title": "New record"
+  },
+  "recordTypes": {
+    "CHECKUP": "Checkup",
+    "SURGERY": "Surgery",
+    "VACCINE": "Vaccine"
+  },
+  "tabs": {
+    "home": "Home",
+    "info": "Information",
+    "profile": "Profile"
+  }
+}
