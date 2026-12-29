@@ -64,9 +64,9 @@
               <div class="record-dates"
                 *ngIf="(record.date | calendarDate: 'dd-MM-yyyy') || (record.nextDueDate | calendarDate: 'dd-MM-yyyy')">
                 <span class="record-date" *ngIf="(record.date | calendarDate: 'dd-MM-yyyy') as recordDate">{{ recordDate }}</span>
-                <span class="record-next-due-date"
-                  *ngIf="(record.nextDueDate | calendarDate: 'dd-MM-yyyy') as nextDueDate">{{ 'petDetails.nextDueDate' | translate }} <span
-                    class="record-next-due-date-value">{{ nextDueDate }}</span></span>
+                <span class="record-next-due-date" *ngIf="(record.nextDueDate | calendarDate: 'dd-MM-yyyy') as nextDueDate">
+                  {{ 'petDetails.nextDueDate' | translate }} <span class="record-next-due-date-value">{{ nextDueDate }}</span>
+                </span>
               </div>
               <p class="sub">{{ medicalRecordTypeLabelKey(record.type) | translate }}</p>
               <p>{{ record.description }}</p>
