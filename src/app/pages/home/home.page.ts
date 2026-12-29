@@ -1,11 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { PetTypes } from 'src/app/shared/enums/pet-types.enum';
 import { getPetIcon } from 'src/app/shared/utils/pet.utils';
-import { Router } from '@angular/router';
+import { IsActiveMatchOptions, NavigationEnd, Router } from '@angular/router';
 import { Pet } from '@models/pet.model';
 import { PetService } from '@services/pet.service';
+import { filter } from 'rxjs';
+
+const HOME_URL_MATCH: IsActiveMatchOptions = {
+  paths: 'exact',
+  queryParams: 'ignored',
+  fragment: 'ignored',
+  matrixParams: 'ignored',
+};
 
 @Component({
   selector: 'app-home',
@@ -14,20 +23,23 @@ import { PetService } from '@services/pet.service';
   standalone: true,
   imports: [IonContent, IonButton, IonIcon, CommonModule],
 })
-export class HomePage implements OnInit {
+export class HomePage {
   pets: Pet[] = [];
 
   constructor(
     private petService: PetService,
     private router: Router,
-  ) {}
-
-  ngOnInit() {
-    this.loadPets();
-  }
-
-  ionViewWillEnter() {
-    this.loadPets();
+  ) {
+    // Inicio sits inside the tabs, so Ionic's ionViewWillEnter does not reach it when the user
+    // comes back from a page outside them (pet creation, pet details). Every navigation that
+    // ends on Inicio does: the first visit, a return from any page, a back navigation, a tab tap.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        filter(() => this.router.isActive('/tabs/home', HOME_URL_MATCH)),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.loadPets());
   }
 
   loadPets() {
