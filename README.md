@@ -15,6 +15,7 @@ Attempts to follow at a top level this [_Adobe XD design_](https://xd.adobe.com/
 - 📸 Upload pet photos directly from the device (camera or gallery)
 - 🏥 Add medical records (vaccines, surgeries, checkups)
 - 📱 Responsive, mobile-first UI with Ionic components
+- 🌐 Spanish or English UI, chosen from the device language
 - 📦 Capacitor plugins for native device features
 - 🧪 Integrated with the Paw Prints NestJS Backend API
 
@@ -41,6 +42,7 @@ src/app/
 │   ├── utils/               # Utility functions
 │
 └── assets/                  # Images, icons, etc.
+    └── i18n/                # UI text: es.json and en.json
 ```
 
 ## 🚀 Setup
@@ -179,6 +181,20 @@ The app uses Google OAuth for login.
 - When the API answers 401 to any request, the session ends: the token is removed and the login screen opens with a short message.
 
 All authenticated API calls automatically inject the JWT using an **Auth Interceptor**, which also ends the session on a 401.
+
+## 🌐 Languages
+
+The UI is in Spanish or English, chosen once when the app starts (a cold start, or a reload on the web). There is no language setting in the app.
+
+1. The device's first preferred language decides: `es` or `es-*` gives Spanish, `en` or `en-*` gives English.
+2. For any other language, the time zone decides: a zone of a Spanish-speaking country (the list is `SPANISH_TIME_ZONES` in [`app-language.utils.ts`](src/app/shared/utils/app-language.utils.ts)) gives Spanish.
+3. Anything else gives English.
+
+Dates follow the same language ("5 de marzo de 2026" or "March 5, 2026"), and so do the date pickers.
+
+**Adding a string:** add the key to both [`src/assets/i18n/es.json`](src/assets/i18n/es.json) and [`en.json`](src/assets/i18n/en.json), then use it with the `translate` pipe in a template or `TranslateService.instant()` in code. A spec fails if a key is missing from either file, or if a pet type, gender or record type has no label.
+
+**iOS permission prompts** (camera and photo library) are system texts, so iOS picks them from the device languages, not from the rule above: [`ios/App/App/es.lproj/InfoPlist.strings`](ios/App/App/es.lproj/InfoPlist.strings) for Spanish and `en.lproj` for English and every other language. A device that lists Spanish after another language gets the Spanish prompts.
 
 ## ⚙️ Core Technologies Used
 
