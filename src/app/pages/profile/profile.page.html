@@ -18,7 +18,7 @@
 
       <div class="info-item">
         <ion-icon name="calendar-outline"></ion-icon>
-        <span> {{ u.createdAt ? ('Since ' + (u.createdAt | date: 'longDate')) : '-' }}</span>
+        <span> {{ u.createdAt ? ('profile.since' | translate: { date: (u.createdAt | date: 'longDate') }) : '-' }}</span>
       </div>
 
       <div class="info-item">

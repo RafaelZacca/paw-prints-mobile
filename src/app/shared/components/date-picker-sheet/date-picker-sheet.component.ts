@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, LOCALE_ID, Output, inject } from '@angular/core';
 import { DatetimeCustomEvent, IonDatetime, IonModal } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 
@@ -24,6 +24,8 @@ export class DatePickerSheetComponent {
   @Output() closed = new EventEmitter<void>();
 
   readonly breakpoints = [0, 1];
+  // Month and day names follow the app language, not the device's.
+  readonly locale = inject(LOCALE_ID);
 
   onConfirm(event: DatetimeCustomEvent) {
     const value = event.detail.value;

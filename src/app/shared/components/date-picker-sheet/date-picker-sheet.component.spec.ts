@@ -114,6 +114,17 @@ describe('DatePickerSheetComponent', () => {
     expect(confirm?.textContent?.trim()).toBe('Listo');
   });
 
+  it('should name the months in the app language, not the device language', async () => {
+    const dt = await open('2021-04-10');
+
+    expect(dt.locale).toBe('es');
+    const monthYear = await waitFor(
+      () => dt.shadowRoot!.querySelector('.calendar-month-year')?.textContent?.trim(),
+      'the month heading',
+    );
+    expect(monthYear).toContain('abril');
+  });
+
   it('should label the buttons Cancel and Done in English', async () => {
     TestBed.inject(TranslateService).use('en');
     const dt = await open('2021-04-10');
@@ -205,5 +216,18 @@ describe('DatePickerSheetComponent', () => {
 
     expect(emitted).toEqual([]);
     expect(closedCount).toBe(1);
+  });
+});
+
+describe('DatePickerSheetComponent in English', () => {
+  it('should give the calendar the English locale', () => {
+    TestBed.configureTestingModule({
+      imports: [DatePickerSheetComponent],
+      providers: [...provideTestTranslations('en'), provideIonicAngular({ animated: false })],
+    });
+
+    const fixture = TestBed.createComponent(DatePickerSheetComponent);
+
+    expect(fixture.componentInstance.locale).toBe('en-US');
   });
 });
