@@ -195,6 +195,17 @@
                         white-space: nowrap;
                     }
 
+                    // Same look as the date, past or future. On a narrow screen it wraps after
+                    // the label; the date itself stays whole (Chrome would break after a hyphen).
+                    .record-next-due-date {
+                        font-size: 12px;
+                        color: #666;
+                    }
+
+                    .record-next-due-date-value {
+                        white-space: nowrap;
+                    }
+
                     .sub {
                         font-size: 12px;
                         color: #000000;

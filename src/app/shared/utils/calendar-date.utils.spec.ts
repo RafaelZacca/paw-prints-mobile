@@ -1,4 +1,4 @@
-import { parseCalendarDate, toCalendarDate } from './calendar-date.utils';
+import { endOfYearAhead, parseCalendarDate, toCalendarDate } from './calendar-date.utils';
 
 describe('calendar date utils', () => {
   describe('toCalendarDate', () => {
@@ -78,6 +78,29 @@ describe('calendar date utils', () => {
       for (const value of ['', null, undefined, 'garbage', '2021-02-30']) {
         expect(parseCalendarDate(value)).withContext(String(value)).toBeNull();
       }
+    });
+  });
+
+  describe('endOfYearAhead', () => {
+    it('should give 31 December of the year that many years ahead', () => {
+      expect(endOfYearAhead(10, new Date(2026, 5, 15))).toBe('2036-12-31');
+    });
+
+    it('should go by the local year at both ends of it', () => {
+      expect(endOfYearAhead(10, new Date(2026, 11, 31, 23, 59))).toBe('2036-12-31');
+      expect(endOfYearAhead(10, new Date(2027, 0, 1, 0, 0))).toBe('2037-12-31');
+    });
+
+    it('should give the end of the same year for no years ahead', () => {
+      expect(endOfYearAhead(0, new Date(2026, 5, 15))).toBe('2026-12-31');
+    });
+
+    it('should pad the year to four digits', () => {
+      expect(endOfYearAhead(10, new Date(985, 5, 15))).toBe('0995-12-31');
+    });
+
+    it('should default to the current local year', () => {
+      expect(endOfYearAhead(10)).toBe(`${new Date().getFullYear() + 10}-12-31`);
     });
   });
 });

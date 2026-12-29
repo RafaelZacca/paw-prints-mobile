@@ -44,3 +44,11 @@ export function parseCalendarDate(value: string | null | undefined): Date | null
   local.setFullYear(date.year, date.month - 1, date.day);
   return local;
 }
+
+/**
+ * 31 December of the local year `yearsAhead` years from `today`, as `YYYY-MM-DD`. The local year
+ * is the one `ion-datetime` calls the current year.
+ */
+export function endOfYearAhead(yearsAhead: number, today: Date = new Date()): string {
+  return `${String(today.getFullYear() + yearsAhead).padStart(4, '0')}-12-31`;
+}

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideIonicAngular } from '@ionic/angular/standalone';
 import { TranslateService } from '@ngx-translate/core';
-import { toCalendarDate } from '@shared/utils/calendar-date.utils';
+import { endOfYearAhead, toCalendarDate } from '@shared/utils/calendar-date.utils';
 
 import { DatePickerSheetComponent } from './date-picker-sheet.component';
 import { provideTestTranslations } from '../../../core/testing/translate';
@@ -207,6 +207,66 @@ describe('DatePickerSheetComponent', () => {
       expect(emitted).toEqual([]);
     });
   }
+
+  describe('year range', () => {
+    const thisYear = new Date().getFullYear();
+
+    // The years the month/year wheel offers, first to last.
+    const yearOptions = async (dt: HTMLIonDatetimeElement) => {
+      const options = await waitFor(() => {
+        const found = dt.shadowRoot!.querySelectorAll('.year-column ion-picker-column-option');
+        return found.length ? found : null;
+      }, 'the year wheel');
+      return Array.from(options, (option) => (option as HTMLIonPickerColumnOptionElement).value);
+    };
+
+    it('should offer years up to the current one when no max is given', async () => {
+      const dt = await open('');
+
+      expect(dt.max).toBeUndefined();
+      const years = await yearOptions(dt);
+      expect(years[years.length - 1]).toBe(thisYear);
+      expect(years[0]).toBe(thisYear - 100);
+    });
+
+    it('should offer years up to the max year when a max is given', async () => {
+      fixture.componentRef.setInput('max', endOfYearAhead(10));
+      const dt = await open('');
+
+      expect(dt.max).toBe(endOfYearAhead(10));
+      const years = await yearOptions(dt);
+      expect(years[years.length - 1]).toBe(thisYear + 10);
+      expect(years[0]).toBe(thisYear - 100);
+    });
+
+    it('should let the max day be picked and offer nothing after it', async () => {
+      const lastYear = thisYear + 10;
+      fixture.componentRef.setInput('max', endOfYearAhead(10));
+      const dt = await open(`${lastYear}-12-01`);
+      const day = await waitFor(() => dayButton(dt, 31, 12, lastYear), 'the max day');
+      // Previous month, then next month. ion-button moves its aria-label to its inner button.
+      const arrows = await waitFor(() => {
+        const found = dt.shadowRoot!.querySelectorAll<HTMLIonButtonElement>(
+          '.calendar-next-prev ion-button',
+        );
+        return found.length === 2 ? found : null;
+      }, 'the month arrows');
+      const nextMonth = arrows[1];
+
+      expect(day.disabled).toBeFalse();
+      expect(nextMonth.shadowRoot?.querySelector('button')?.getAttribute('aria-label')).toBe(
+        'Next month',
+      );
+      expect(nextMonth.disabled).toBeTrue();
+
+      day.click();
+      await dt.confirm(true);
+      await waitForClosed();
+
+      expect(emitted.length).toBe(1);
+      expect(toCalendarDate(emitted[0])).toBe(`${lastYear}-12-31`);
+    });
+  });
 
   it('should emit no value when Listo is tapped with no date stored or picked', async () => {
     const dt = await open('');

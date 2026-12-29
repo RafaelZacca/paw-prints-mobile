@@ -13,7 +13,7 @@ Attempts to follow at a top level this [_Adobe XD design_](https://xd.adobe.com/
 - 🔐 Google Authentication (OAuth2 + JWT)
 - 🐶 Manage your pets (create, view details, medical records, images)
 - 📸 Upload pet photos directly from the device (camera or gallery)
-- 🏥 Add medical records (vaccines, surgeries, checkups)
+- 🏥 Add medical records (vaccines, surgeries, checkups), with an optional next dose date
 - 📱 Responsive, mobile-first UI with Ionic components
 - 🌐 Spanish or English UI, chosen from the device language
 - 📦 Capacitor plugins for native device features

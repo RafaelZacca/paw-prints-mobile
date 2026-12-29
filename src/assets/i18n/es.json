@@ -49,6 +49,7 @@
     "age": "Edad: {{age}}",
     "medicalInfo": "Información Médica",
     "newRecord": "Nuevo registro",
+    "nextDueDate": "Próxima dosis:",
     "noRecords": "No posee",
     "photos": "Fotos"
   },
@@ -84,8 +85,12 @@
     "signOut": "Cerrar sesión"
   },
   "recordForm": {
+    "clearNextDueDate": "Quitar próxima dosis",
     "date": "Fecha de registro",
     "name": "Nombre",
+    "nextDueDate": "Próxima dosis (opcional)",
+    "nextDueDateBeforeDate": "La próxima dosis no puede ser anterior a la fecha de registro",
+    "nextDueDateValue": "Próxima dosis:",
     "saveError": "No pudimos guardar el registro. Inténtalo de nuevo.",
     "title": "Nuevo registro"
   },

@@ -49,6 +49,7 @@
     "age": "Age: {{age}}",
     "medicalInfo": "Medical information",
     "newRecord": "New record",
+    "nextDueDate": "Next dose:",
     "noRecords": "None yet",
     "photos": "Photos"
   },
@@ -84,8 +85,12 @@
     "signOut": "Sign out"
   },
   "recordForm": {
+    "clearNextDueDate": "Remove next dose",
     "date": "Record date",
     "name": "Name",
+    "nextDueDate": "Next dose (optional)",
+    "nextDueDateBeforeDate": "The next dose can't be before the record date",
+    "nextDueDateValue": "Next dose:",
     "saveError": "We couldn't save the record. Please try again.",
     "title": "New record"
   },

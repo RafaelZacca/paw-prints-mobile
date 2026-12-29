@@ -22,6 +22,7 @@ import {
   cameraOutline,
   helpOutline,
   logOutOutline,
+  closeCircleOutline,
 } from 'ionicons/icons';
 
 /**
@@ -55,5 +56,6 @@ export function registerAppIcons(): void {
     'camera-outline': cameraOutline,
     'help-outline': helpOutline,
     'log-out-outline': logOutOutline,
+    'close-circle-outline': closeCircleOutline,
   });
 }
