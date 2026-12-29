@@ -63,7 +63,20 @@ describe('PetDetailsPage medical records', () => {
     cards().map((card) => card.querySelector('.sub')?.textContent?.trim() ?? null);
   const dateLines = () =>
     cards().map((card) => card.querySelector('.record-date')?.textContent?.trim() ?? null);
+  const nextDueLines = () =>
+    cards().map((card) => card.querySelector('.record-next-due-date')?.textContent?.trim() ?? null);
   const titles = () => cards().map((card) => card.querySelector('h3')?.textContent?.trim());
+
+  // The page's elements only get computed styles once ion-content has rendered its slot.
+  const waitForContentSlot = async () => {
+    const content = host().querySelector('ion-content')!;
+    for (let i = 0; !content.shadowRoot?.querySelector('slot') && i < 50; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(content.shadowRoot?.querySelector('slot'))
+      .withContext('ion-content rendered its slot')
+      .toBeTruthy();
+  };
 
   beforeEach(() => {
     registerAppIcons();
@@ -226,6 +239,155 @@ describe('PetDetailsPage medical records', () => {
         expect(text).withContext(unwanted).not.toContain(unwanted);
       }
       expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('should leave out a missing or invalid next dose, and show a valid one alone', async () => {
+      const consoleError = spyOn(console, 'error');
+
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: null }),
+          record(2, MedicalRecordTypes.VACCINE, { date: '2026-01-10' }),
+          record(3, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '' }),
+          record(4, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2027-02-30' }),
+          record(5, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: 'garbage' }),
+          record(6, MedicalRecordTypes.VACCINE, { date: 'garbage', nextDueDate: '2027-01-10' }),
+          record(7, MedicalRecordTypes.VACCINE, { date: 'garbage', nextDueDate: 'garbage' }),
+        ]),
+      );
+
+      expect(cards().length).toBe(7);
+      expect(dateLines()).toEqual([
+        '10-01-2026',
+        '10-01-2026',
+        '10-01-2026',
+        '10-01-2026',
+        '10-01-2026',
+        null,
+        null,
+      ]);
+      expect(nextDueLines()).toEqual([
+        null,
+        null,
+        null,
+        null,
+        null,
+        'Próxima dosis: 10-01-2027',
+        null,
+      ]);
+      cards()
+        .slice(0, 5)
+        .forEach((card, i) => {
+          const dates = card.querySelector('.record-dates')!;
+          expect(dates.children.length)
+            .withContext(`card ${i + 1}`)
+            .toBe(1);
+          expect(card.textContent)
+            .withContext(`card ${i + 1}`)
+            .not.toContain('Próxima dosis');
+        });
+      expect(cards()[5].querySelector('.record-dates')?.children.length).toBe(1);
+      expect(cards()[6].querySelector('.record-dates')).toBeNull();
+
+      const text = host().querySelector('.medical-info-section')?.textContent ?? '';
+      for (const unwanted of ['Invalid Date', 'NaN', '15-06-2026']) {
+        expect(text).withContext(unwanted).not.toContain(unwanted);
+      }
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('next dose', () => {
+    it('should show the next dose next to the record date', async () => {
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2027-01-10' }),
+        ]),
+      );
+
+      expect(dateLines()).toEqual(['10-01-2026']);
+      expect(nextDueLines()).toEqual(['Próxima dosis: 10-01-2027']);
+      const dates = cards()[0].querySelector('.record-dates')!;
+      expect(dates.querySelector('.record-date')).not.toBeNull();
+      expect(dates.querySelector('.record-next-due-date')).not.toBeNull();
+    });
+
+    it('should show a past next dose the same way as a future one', async () => {
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2027-01-10' }),
+          record(2, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2020-01-10' }),
+        ]),
+      );
+      await waitForContentSlot();
+
+      expect(nextDueLines()).toEqual(['Próxima dosis: 10-01-2027', 'Próxima dosis: 10-01-2020']);
+      const [future, past] = cards().map(
+        (card) => card.querySelector<HTMLElement>('.record-next-due-date')!,
+      );
+      expect(past.className).toBe(future.className);
+      expect(getComputedStyle(past).color).toBe(getComputedStyle(future).color);
+      expect(getComputedStyle(past).fontSize).toBe(getComputedStyle(future).fontSize);
+      expect(getComputedStyle(future).fontSize).toBe('12px');
+    });
+
+    it('should show the stored next dose day whatever the time zone', async () => {
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { nextDueDate: '2027-01-01' }),
+          record(2, MedicalRecordTypes.VACCINE, { nextDueDate: '2027-03-01' }),
+          record(3, MedicalRecordTypes.VACCINE, { nextDueDate: '2026-12-31' }),
+          record(4, MedicalRecordTypes.VACCINE, { nextDueDate: '2027-01-01T00:00:00.000Z' }),
+        ]),
+      );
+
+      expect(nextDueLines()).toEqual([
+        'Próxima dosis: 01-01-2027',
+        'Próxima dosis: 01-03-2027',
+        'Próxima dosis: 31-12-2026',
+        'Próxima dosis: 01-01-2027',
+      ]);
+    });
+
+    it('should wrap the next dose inside a narrow card without splitting the date', async () => {
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2027-01-10' }),
+        ]),
+      );
+      await waitForContentSlot();
+
+      // The 100px image plus the text column a 320px screen leaves.
+      const card = cards()[0];
+      card.style.width = '232px';
+      const nextDue = card.querySelector<HTMLElement>('.record-next-due-date')!;
+      const cardRect = card.getBoundingClientRect();
+      const nextDueRect = nextDue.getBoundingClientRect();
+
+      expect(nextDueRect.left).toBeGreaterThanOrEqual(cardRect.left);
+      expect(nextDueRect.right).toBeLessThanOrEqual(cardRect.right);
+      expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+
+      const date = nextDue.querySelector('.record-next-due-date-value')!;
+      const range = document.createRange();
+      range.selectNodeContents(date);
+      expect(date.textContent).toBe('10-01-2027');
+      expect(range.getClientRects().length).withContext('lines the date spans').toBe(1);
+      // Too long for one line here, so the date moved under the label.
+      expect(date.getBoundingClientRect().top).toBeGreaterThan(nextDueRect.top);
+      expect(date.getBoundingClientRect().left).toBe(nextDueRect.left);
+      expect(getComputedStyle(card.querySelector('.record-date')!).whiteSpace).toBe('nowrap');
+    });
+
+    it('should show the next dose in English', async () => {
+      TestBed.inject(TranslateService).use('en');
+      await open(
+        pet([
+          record(1, MedicalRecordTypes.VACCINE, { date: '2026-01-10', nextDueDate: '2027-01-10' }),
+        ]),
+      );
+
+      expect(nextDueLines()).toEqual(['Next dose: 10-01-2027']);
     });
   });
 

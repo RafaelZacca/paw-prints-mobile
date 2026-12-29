@@ -49,6 +49,7 @@
     "age": "Edad: {{age}}",
     "medicalInfo": "Información Médica",
     "newRecord": "Nuevo registro",
+    "nextDueDate": "Próxima dosis:",
     "noRecords": "No posee",
     "photos": "Fotos"
   },

@@ -7,5 +7,8 @@ export interface MedicalRecord {
   type: MedicalRecordTypes;
   description: string;
   date: string;
+  // `YYYY-MM-DD` or `null` from the API. Read it with the calendarDate pipe, which shows nothing
+  // for any other value.
+  nextDueDate?: string | null;
   imageBase64?: string;
 }
