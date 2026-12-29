@@ -14,8 +14,18 @@ import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
+import { endOfYearAhead } from '@shared/utils/calendar-date.utils';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 import { provideTestTranslations } from '../../core/testing/translate';
+
+// The accessible name of an ion-button: once it has rendered, ion-button moves its aria-label to
+// the native button inside it.
+const accessibleName = async (button: HTMLIonButtonElement) => {
+  for (let i = 0; !button.shadowRoot?.querySelector('button') && i < 50; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return button.shadowRoot?.querySelector('button')?.getAttribute('aria-label');
+};
 
 describe('MedicalRecordCreationPage', () => {
   let component: MedicalRecordCreationPage;
@@ -31,6 +41,7 @@ describe('MedicalRecordCreationPage', () => {
       title: 'Control anual',
       description: 'Todo bien',
       date: '2026-12-21T10:30:00',
+      nextDueDate: '',
     };
   };
 
@@ -172,7 +183,7 @@ describe('MedicalRecordCreationPage', () => {
     expect(typeof payload.petId).toBe('number');
     expect(payload.petId).toBe(7);
     expect(Object.keys(payload).sort()).toEqual(
-      ['date', 'description', 'imageBase64', 'petId', 'title', 'type'].sort(),
+      ['date', 'description', 'imageBase64', 'nextDueDate', 'petId', 'title', 'type'].sort(),
     );
     expect(payload).toEqual({
       petId: 7,
@@ -181,6 +192,7 @@ describe('MedicalRecordCreationPage', () => {
       description: 'Todo bien',
       imageBase64: 'data:image/jpeg;base64,AAAA',
       date: '2026-12-21',
+      nextDueDate: null,
     });
   });
 
@@ -405,6 +417,10 @@ describe('MedicalRecordCreationPage', () => {
       expect(picker().value).toBe('2021-04-10T12:00:00');
     });
 
+    it('should keep the record date picker to the current year', () => {
+      expect(picker().max).toBeUndefined();
+    });
+
     it('should keep the date confirmed in the picker', async () => {
       component.openDatePicker();
       await render();
@@ -466,6 +482,277 @@ describe('MedicalRecordCreationPage', () => {
       expect(router.navigate).not.toHaveBeenCalled();
       expect(markedFields()).toEqual(['date']);
       expect(dateLabel()).toBe('');
+    });
+  });
+
+  describe('next dose', () => {
+    afterEach(removeDatePickerSheets);
+
+    const recordDatePicker = (): DatePickerSheetComponent =>
+      fixture.debugElement.query(By.directive(DatePickerSheetComponent)).componentInstance;
+    const nextDueDatePicker = (): DatePickerSheetComponent =>
+      fixture.debugElement.query(By.css('app-date-picker-sheet.next-due-date-picker'))
+        .componentInstance;
+    const nextDueDateLabel = () =>
+      host().querySelector('.next-due-date-item ion-label')?.textContent?.trim();
+    const nextDueDateError = () => host().querySelector<HTMLElement>('#next-due-date-error');
+    const clearButton = () => host().querySelector<HTMLIonButtonElement>('.clear-next-due-date');
+
+    // Each sheet, kept before it opens: Ionic may move a presented sheet out of the fixture.
+    let recordDateSheet: HTMLIonModalElement;
+    let nextDueDateSheet: HTMLIonModalElement;
+    beforeEach(() => {
+      [recordDateSheet, nextDueDateSheet] = Array.from(
+        host().querySelectorAll<HTMLIonModalElement>('ion-modal.date-picker-sheet'),
+      );
+    });
+
+    // Opens a sheet and waits until it is on screen, so no presentation is still running when
+    // the sheets are removed after the test.
+    const openSheet = async (sheet: HTMLIonModalElement, open: () => void) => {
+      const presented = new Promise((resolve) =>
+        sheet.addEventListener('ionModalDidPresent', resolve, { once: true }),
+      );
+      open();
+      await render();
+      await presented;
+    };
+
+    // Confirms a value in the next dose sheet, as Listo does.
+    const pickNextDueDate = async (value: string) => {
+      await openSheet(nextDueDateSheet, () => component.openNextDueDatePicker());
+      nextDueDatePicker().valueChange.emit(value);
+      nextDueDatePicker().closed.emit();
+      await render();
+    };
+
+    it('should save without a next dose and send it as null', async () => {
+      fillForm();
+      await render();
+
+      expect(nextDueDateLabel()).toBe('Próxima dosis (opcional)');
+      expect(clearButton()).toBeNull();
+
+      component.submitMedicalRecord();
+      await render();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().nextDueDate).toBeNull();
+      expect(sentPayload().nextDueDate).not.toBe('');
+      expect(markedFields()).toEqual([]);
+      expect(nextDueDateError()).toBeNull();
+    });
+
+    it('should let the next dose picker reach 31 December ten years ahead', () => {
+      expect(nextDueDatePicker().max).toBe(endOfYearAhead(10));
+      expect(recordDatePicker().max).toBeUndefined();
+    });
+
+    it('should open only the next dose sheet from its row, and only the record date sheet from its row', async () => {
+      await openSheet(nextDueDateSheet, () => component.openNextDueDatePicker());
+
+      expect(nextDueDatePicker().isOpen).toBeTrue();
+      expect(recordDatePicker().isOpen).toBeFalse();
+
+      nextDueDatePicker().closed.emit();
+      await openSheet(recordDateSheet, () => component.openDatePicker());
+
+      expect(recordDatePicker().isOpen).toBeTrue();
+      expect(nextDueDatePicker().isOpen).toBeFalse();
+    });
+
+    it('should open from a tap on its row', async () => {
+      await render();
+
+      await openSheet(nextDueDateSheet, () =>
+        host().querySelector<HTMLElement>('.next-due-date-item')!.click(),
+      );
+
+      expect(component.showNextDueDateModal).toBeTrue();
+      expect(nextDueDatePicker().isOpen).toBeTrue();
+    });
+
+    it('should show and send the confirmed next dose', async () => {
+      fillForm();
+      component.medicalRecord.date = '2026-01-10T12:00:00';
+
+      await pickNextDueDate('2027-01-10T10:30:00');
+
+      expect(component.medicalRecord.nextDueDate).toBe('2027-01-10T10:30:00');
+      expect(component.showNextDueDateModal).toBeFalse();
+      expect(nextDueDatePicker().isOpen).toBeFalse();
+      expect(nextDueDateLabel()).toBe('Próxima dosis: 10-01-2027');
+      expect(nextDueDateError()).toBeNull();
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().nextDueDate).toBe('2027-01-10');
+      expect(sentPayload().date).toBe('2026-01-10');
+    });
+
+    it('should keep the placeholder and mark nothing when the sheet closes without a date', async () => {
+      await openSheet(nextDueDateSheet, () => component.openNextDueDatePicker());
+
+      nextDueDatePicker().closed.emit();
+      await render();
+
+      expect(component.medicalRecord.nextDueDate).toBe('');
+      expect(component.showNextDueDateModal).toBeFalse();
+      expect(nextDueDateLabel()).toBe('Próxima dosis (opcional)');
+      expect(nextDueDateError()).toBeNull();
+      expect(markedFields()).toEqual([]);
+    });
+
+    it('should keep the earlier next dose when the sheet closes without a confirm', async () => {
+      component.medicalRecord.nextDueDate = '2027-01-10';
+      await openSheet(nextDueDateSheet, () => component.openNextDueDatePicker());
+
+      nextDueDatePicker().closed.emit();
+      await render();
+
+      expect(component.medicalRecord.nextDueDate).toBe('2027-01-10');
+      expect(nextDueDateLabel()).toBe('Próxima dosis: 10-01-2027');
+    });
+
+    const orderCases: { date: string; next: string; before: boolean }[] = [
+      { date: '2026-01-10', next: '2026-01-09', before: true },
+      { date: '2026-01-10', next: '2026-01-10', before: false },
+      { date: '2026-01-10', next: '2026-01-11', before: false },
+      { date: '2026-01-10T23:30:00', next: '2026-01-10T00:30:00', before: false },
+      { date: '2027-01-01', next: '2026-12-31', before: true },
+    ];
+    for (const { date, next, before } of orderCases) {
+      it(`should ${before ? 'block' : 'save'} a next dose of ${next} for a record date of ${date}`, async () => {
+        fillForm();
+        component.medicalRecord.date = date;
+        component.medicalRecord.nextDueDate = next;
+        await render();
+
+        component.submitMedicalRecord();
+        await render();
+
+        if (before) {
+          expect(nextDueDateError()?.textContent?.trim()).toBe(
+            'La próxima dosis no puede ser anterior a la fecha de registro',
+          );
+          expect(component.isFormValid).toBeFalse();
+          expect(medicalRecordService.createMedicalRecord).not.toHaveBeenCalled();
+          expect(router.navigate).not.toHaveBeenCalled();
+          expect(markedFields()).toEqual([]);
+        } else {
+          expect(nextDueDateError()).toBeNull();
+          expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+          expect(sentPayload().nextDueDate).toBe(next.slice(0, 10));
+        }
+      });
+    }
+
+    it('should check the next dose against the record date, whichever was picked last', async () => {
+      fillForm();
+      component.medicalRecord.date = '';
+      await pickNextDueDate('2026-01-10T10:30:00');
+
+      expect(nextDueDateError()).toBeNull();
+
+      await openSheet(recordDateSheet, () => component.openDatePicker());
+      recordDatePicker().valueChange.emit('2026-02-01T10:30:00');
+      recordDatePicker().closed.emit();
+      await render();
+
+      expect(nextDueDateError()).not.toBeNull();
+
+      await openSheet(recordDateSheet, () => component.openDatePicker());
+      recordDatePicker().valueChange.emit('2026-01-10T10:30:00');
+      recordDatePicker().closed.emit();
+      await render();
+
+      expect(nextDueDateError()).toBeNull();
+      component.submitMedicalRecord();
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().nextDueDate).toBe('2026-01-10');
+    });
+
+    it('should clear the next dose from its button without opening the sheet', async () => {
+      fillForm();
+      component.medicalRecord.date = '2026-01-10';
+      component.medicalRecord.nextDueDate = '2026-01-09';
+      await render();
+      expect(nextDueDateError()).not.toBeNull();
+      expect(await accessibleName(clearButton()!)).toBe('Quitar próxima dosis');
+
+      clearButton()!.click();
+      await render();
+
+      expect(component.medicalRecord.nextDueDate).toBe('');
+      expect(component.showNextDueDateModal).toBeFalse();
+      expect(nextDueDatePicker().isOpen).toBeFalse();
+      expect(nextDueDateError()).toBeNull();
+      expect(clearButton()).toBeNull();
+      expect(nextDueDateLabel()).toBe('Próxima dosis (opcional)');
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().nextDueDate).toBeNull();
+    });
+
+    for (const picked of ['2027-01-01T00:30:00', '2027-01-01T23:30:00', '2027-01-01T00:00:00']) {
+      it(`should show and send the pick ${picked} as 1 January 2027`, async () => {
+        fillForm();
+        component.medicalRecord.date = '2026-12-31';
+        await pickNextDueDate(picked);
+
+        expect(nextDueDateLabel()).toBe('Próxima dosis: 01-01-2027');
+
+        component.submitMedicalRecord();
+
+        expect(sentPayload().nextDueDate).toBe('2027-01-01');
+      });
+    }
+
+    it('should wrap the next dose before the date on a narrow screen, never inside it', async () => {
+      host().style.display = 'block';
+      host().style.width = '320px';
+      component.medicalRecord.nextDueDate = '2027-01-10';
+      await render();
+      // The page's elements only get their layout once ion-content has rendered its slot.
+      const content = host().querySelector('ion-content')!;
+      for (let i = 0; !content.shadowRoot?.querySelector('slot') && i < 50; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      const label = host().querySelector<HTMLElement>('.next-due-date-item ion-label')!;
+      const date = label.querySelector<HTMLElement>('.next-due-date-value')!;
+      const range = document.createRange();
+      range.selectNodeContents(date);
+
+      expect(date.textContent).toBe('10-01-2027');
+      expect(range.getClientRects().length).withContext('lines the date spans').toBe(1);
+      expect(date.getBoundingClientRect().top).toBeGreaterThan(label.getBoundingClientRect().top);
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    });
+
+    it('should show the placeholder for an unreadable next dose and send it as null', async () => {
+      fillForm();
+      component.medicalRecord.nextDueDate = 'garbage';
+      await render();
+
+      expect(nextDueDateLabel()).toBe('Próxima dosis (opcional)');
+      expect(nextDueDateError()).toBeNull();
+
+      component.submitMedicalRecord();
+
+      expect(medicalRecordService.createMedicalRecord).toHaveBeenCalledTimes(1);
+      expect(sentPayload().nextDueDate).toBeNull();
+    });
+
+    it('should start empty again after cancel', () => {
+      component.medicalRecord.nextDueDate = '2027-01-10';
+
+      component.cancel();
+
+      expect(component.medicalRecord.nextDueDate).toBe('');
     });
   });
 
@@ -545,6 +832,7 @@ describe('MedicalRecordCreationPage', () => {
           title: 'Control anual',
           description: 'Todo bien',
           date: '2026-12-21T10:30:00',
+          nextDueDate: '',
         });
         expect(component.uploadedImage).toBe('data:image/jpeg;base64,AAAA');
         expect(component.isSubmitting).toBeFalse();
@@ -626,6 +914,7 @@ describe('MedicalRecordCreationPage', () => {
         title: 'Castración',
         description: 'Sin complicaciones',
         date: '2026-12-21T10:30:00',
+        nextDueDate: '',
       };
       await render();
 
@@ -720,6 +1009,7 @@ describe('MedicalRecordCreationPage', () => {
           title: 'Control anual',
           description: 'Todo bien',
           date: '2026-12-21T10:30:00',
+          nextDueDate: '',
         });
         expect(warn).toHaveBeenCalledOnceWith('No photo was added', failure);
       });
@@ -826,6 +1116,7 @@ describe('MedicalRecordCreationPage in English', () => {
       title: 'Control anual',
       description: 'Todo bien',
       date: '2026-12-21T10:30:00',
+      nextDueDate: '',
     };
 
     component.submitMedicalRecord();
@@ -834,6 +1125,29 @@ describe('MedicalRecordCreationPage in English', () => {
     expect(toastController.create).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ message: "We couldn't save the record. Please try again." }),
     );
+  });
+
+  it('should show the next dose in English', async () => {
+    component.medicalRecord.date = '2026-01-10';
+    await render();
+    const label = () => host().querySelector('.next-due-date-item ion-label')?.textContent?.trim();
+
+    expect(label()).toBe('Next dose (optional)');
+
+    component.medicalRecord.nextDueDate = '2026-01-09';
+    await render();
+
+    expect(label()).toBe('Next dose: 09-01-2026');
+    expect(host().querySelector('#next-due-date-error')?.textContent?.trim()).toBe(
+      "The next dose can't be before the record date",
+    );
+    const clear = host().querySelector<HTMLIonButtonElement>('.clear-next-due-date')!;
+    expect(await accessibleName(clear)).toBe('Remove next dose');
+
+    component.medicalRecord.nextDueDate = '2027-01-10';
+    await render();
+
+    expect(label()).toBe('Next dose: 10-01-2027');
   });
 
   it('should open the native chooser with the English labels on a device', async () => {

@@ -158,6 +158,24 @@
             font-weight: 500;
             color: #000;
         }
+
+        // On a narrow screen the label wraps before the date, never inside it (Chrome would
+        // break after a hyphen).
+        .next-due-date-value {
+            white-space: nowrap;
+        }
+
+        // Keeps the page's ion-button and icon margins from pushing the clear button off centre.
+        .clear-next-due-date {
+            margin: 0 8px 0 0;
+            --padding-start: 4px;
+            --padding-end: 4px;
+
+            ion-icon {
+                margin: 0;
+                color: #666;
+            }
+        }
     }
 
     // "Campo obligatorio" under a required field (type, title, date, description). Sized like

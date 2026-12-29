@@ -21,10 +21,13 @@ import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
-import { toCalendarDate } from '@shared/utils/calendar-date.utils';
+import { endOfYearAhead, toCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+
+// How far ahead the next dose can be picked: up to 31 December of the year this many years ahead.
+const NEXT_DUE_DATE_YEARS_AHEAD = 10;
 
 @Component({
   selector: 'app-medical-record-creation',
@@ -54,11 +57,14 @@ export class MedicalRecordCreationPage implements OnInit {
 
   petId: string | null = null;
   showDateModal = false;
+  showNextDueDateModal = false;
   medicalRecord = {
     title: '',
     description: '',
     date: '',
+    nextDueDate: '',
   };
+  readonly nextDueDateMax = endOfYearAhead(NEXT_DUE_DATE_YEARS_AHEAD);
   medicalRecordTypes = MEDICAL_RECORD_TYPE_OPTIONS;
 
   selectedMedicalType: MedicalRecordTypes | null = null;
@@ -119,6 +125,7 @@ export class MedicalRecordCreationPage implements OnInit {
       title: '',
       description: '',
       date: '',
+      nextDueDate: '',
     };
     this.selectedMedicalType = null;
     this.uploadedImage = '';
@@ -129,7 +136,8 @@ export class MedicalRecordCreationPage implements OnInit {
       this.selectedMedicalType !== null &&
       !isBlank(this.medicalRecord.title) &&
       !isBlank(this.medicalRecord.description) &&
-      toCalendarDate(this.medicalRecord.date) !== null
+      toCalendarDate(this.medicalRecord.date) !== null &&
+      !this.isNextDueDateBeforeDate
     );
   }
 
@@ -147,6 +155,13 @@ export class MedicalRecordCreationPage implements OnInit {
 
   get isDateMissing(): boolean {
     return this.dateTouched && toCalendarDate(this.medicalRecord.date) === null;
+  }
+
+  get isNextDueDateBeforeDate(): boolean {
+    const date = toCalendarDate(this.medicalRecord.date);
+    const nextDueDate = toCalendarDate(this.medicalRecord.nextDueDate);
+    // `YYYY-MM-DD` strings compare in calendar order. The same day is allowed.
+    return date !== null && nextDueDate !== null && nextDueDate < date;
   }
 
   submitMedicalRecord() {
@@ -167,6 +182,7 @@ export class MedicalRecordCreationPage implements OnInit {
     const medicalRecordPayload: CreateMedicalRecordDto = {
       ...this.medicalRecord,
       date,
+      nextDueDate: toCalendarDate(this.medicalRecord.nextDueDate),
       type,
       imageBase64: this.uploadedImage,
       petId: Number(this.petId),
@@ -198,6 +214,22 @@ export class MedicalRecordCreationPage implements OnInit {
   onDateModalDismissed() {
     this.showDateModal = false;
     this.dateTouched = true;
+  }
+
+  openNextDueDatePicker() {
+    this.showNextDueDateModal = true;
+  }
+
+  // The field is optional, so closing its picker marks nothing as touched.
+  onNextDueDateModalDismissed() {
+    this.showNextDueDateModal = false;
+  }
+
+  clearNextDueDate(event: Event) {
+    // The row's own click would open the picker.
+    event.stopPropagation();
+    this.medicalRecord.nextDueDate = '';
+    this.showNextDueDateModal = false;
   }
 
   triggerFileInput() {

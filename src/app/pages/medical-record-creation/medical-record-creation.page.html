@@ -44,6 +44,27 @@
       <app-date-picker-sheet [isOpen]="showDateModal" [(value)]="medicalRecord.date"
         (closed)="onDateModalDismissed()"></app-date-picker-sheet>
 
+      <!-- Next dose -->
+      <ion-item lines="none" class="custom-item next-due-date-item" (click)="openNextDueDatePicker()">
+        <ion-icon slot="start" name="calendar-outline" class="input-icon"></ion-icon>
+        <ion-label *ngIf="(medicalRecord.nextDueDate | calendarDate: 'dd-MM-yyyy') as nextDueDateLabel; else noNextDueDate">
+          {{ 'recordForm.nextDueDateValue' | translate }} <span class="next-due-date-value">{{ nextDueDateLabel }}</span>
+        </ion-label>
+        <ng-template #noNextDueDate>
+          <ion-label>{{ 'recordForm.nextDueDate' | translate }}</ion-label>
+        </ng-template>
+        <ion-button *ngIf="medicalRecord.nextDueDate" slot="end" fill="clear" class="clear-next-due-date"
+          [attr.aria-label]="'recordForm.clearNextDueDate' | translate" (click)="clearNextDueDate($event)">
+          <ion-icon slot="icon-only" name="close-circle-outline"></ion-icon>
+        </ion-button>
+      </ion-item>
+      <div class="field-error" id="next-due-date-error" *ngIf="isNextDueDateBeforeDate">
+        {{ 'recordForm.nextDueDateBeforeDate' | translate }}</div>
+
+      <app-date-picker-sheet class="next-due-date-picker" [isOpen]="showNextDueDateModal"
+        [(value)]="medicalRecord.nextDueDate" [max]="nextDueDateMax"
+        (closed)="onNextDueDateModalDismissed()"></app-date-picker-sheet>
+
       <!-- Description -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="create-outline" class="input-icon"></ion-icon>

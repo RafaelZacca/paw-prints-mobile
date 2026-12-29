@@ -407,6 +407,10 @@ describe('PetCreationPage', () => {
     const picker = (): DatePickerSheetComponent =>
       fixture.debugElement.query(By.directive(DatePickerSheetComponent)).componentInstance;
 
+    it('should keep the birth date picker to the current year', () => {
+      expect(picker().max).toBeUndefined();
+    });
+
     it('should open the picker on the stored date', async () => {
       component.pet.birthDate = '2021-04-10T12:00:00';
       await render();
