@@ -4,13 +4,13 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Params, convertToParamMap } from '@angular/router';
 import { NavController, ToastController } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
-import { SIGN_IN_REJECTED_MESSAGE } from '@services/auth.service';
 import {
   SIGN_IN_NONCE_KEY,
   SIGN_IN_NONCE_TTL_MS,
   SignInNonceService,
   createSignInNonce,
 } from '@services/sign-in-nonce.service';
+import { provideTestTranslations } from '../../../core/testing/translate';
 import { CallbackPage } from './callback.page';
 
 describe('CallbackPage', () => {
@@ -42,6 +42,7 @@ describe('CallbackPage', () => {
         },
         { provide: NavController, useValue: navCtrl },
         { provide: ToastController, useValue: toastController },
+        ...provideTestTranslations(),
       ],
     });
 
@@ -112,7 +113,7 @@ describe('CallbackPage', () => {
       expect(navCtrl.navigateRoot).toHaveBeenCalledOnceWith('/login', { replaceUrl: true });
       expect(localStorage.getItem(storageKey)).toBe(tokenBefore);
       expect(toastController.create).toHaveBeenCalledOnceWith({
-        message: SIGN_IN_REJECTED_MESSAGE,
+        message: 'No pudimos iniciar tu sesión. Inténtalo de nuevo.',
         duration: 3000,
         position: 'bottom',
         color: 'medium',

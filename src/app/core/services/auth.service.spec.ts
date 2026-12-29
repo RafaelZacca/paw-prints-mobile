@@ -13,8 +13,8 @@ import {
   AuthService,
   SESSION_CHECK,
   SESSION_CHECK_TIMEOUT_MS,
-  SESSION_ENDED_MESSAGE,
-  SIGN_IN_REJECTED_MESSAGE,
+  SESSION_ENDED_MESSAGE_KEY,
+  SIGN_IN_REJECTED_MESSAGE_KEY,
   isTokenUsable,
   parseSignInCallback,
   readSignInCallback,
@@ -28,11 +28,20 @@ import {
   createSignInNonce,
 } from './sign-in-nonce.service';
 import { expiredJwt, jwtWith, usableJwt } from '../testing/jwt';
+import { TRANSLATION_FILES, provideTestTranslations } from '../testing/translate';
+import { TRANSLATIONS_PATH } from './translation-loader';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { AppLanguage } from '@shared/utils/app-language.utils';
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
 
-/** Ionic controllers the service uses to end a session, as spies. */
-const ionicSpies = () => {
+/** The toasts as Spanish users read them. */
+const SESSION_ENDED_MESSAGE = 'Tu sesión terminó. Inicia sesión de nuevo.';
+const SIGN_IN_REJECTED_MESSAGE = 'No pudimos iniciar tu sesión. Inténtalo de nuevo.';
+
+/** Ionic controllers the service uses to end a session, as spies, and the app's text. */
+const ionicSpies = (lang: AppLanguage = 'es') => {
   const toast = jasmine.createSpyObj<HTMLIonToastElement>('toast', ['present']);
   toast.present.and.resolveTo();
   const navCtrl = jasmine.createSpyObj<NavController>('NavController', ['navigateRoot']);
@@ -46,6 +55,7 @@ const ionicSpies = () => {
     providers: [
       { provide: NavController, useValue: navCtrl },
       { provide: ToastController, useValue: toastController },
+      ...provideTestTranslations(lang),
     ],
   };
 };
@@ -192,7 +202,23 @@ describe('AuthService', () => {
   });
 
   it('should say that sign-in failed in the app voice', () => {
-    expect(SIGN_IN_REJECTED_MESSAGE).toBe('No pudimos iniciar tu sesión. Inténtalo de nuevo.');
+    expect(SIGN_IN_REJECTED_MESSAGE_KEY).toBe('auth.signInRejected');
+  });
+
+  it('should say that sign-in failed in English for an English user', async () => {
+    TestBed.resetTestingModule();
+    spies = ionicSpies('en');
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...spies.providers],
+    });
+    service = TestBed.inject(AuthService);
+    spyOn(console, 'warn');
+
+    await service.acceptSignIn({ token: 'abc', nonce: null });
+
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: "We couldn't sign you in. Please try again." }),
+    );
   });
 
   it('should ignore look-alike links that only start like the callback', async () => {
@@ -849,7 +875,24 @@ describe('AuthService.endSession', () => {
   });
 
   it('should say that the session ended in the app voice', () => {
-    expect(SESSION_ENDED_MESSAGE).toBe('Tu sesión terminó. Inicia sesión de nuevo.');
+    expect(SESSION_ENDED_MESSAGE_KEY).toBe('auth.sessionEnded');
+  });
+
+  it('should say that the session ended in English for an English user', async () => {
+    TestBed.resetTestingModule();
+    spies = ionicSpies('en');
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), ...spies.providers],
+    });
+    service = TestBed.inject(AuthService);
+    const token = usableJwt();
+    await Preferences.set({ key: 'access_token', value: token });
+
+    await service.endSession(token);
+
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: 'Your session has ended. Please sign in again.' }),
+    );
   });
 
   it('should end the session once when several rejected requests report it at once', async () => {
@@ -1311,5 +1354,53 @@ describe('isTokenUsable', () => {
   it('should use the current time by default', () => {
     expect(isTokenUsable(jwtWith({ exp: nowInSeconds() + 60 }))).toBeTrue();
     expect(isTokenUsable(jwtWith({ exp: nowInSeconds() - 60 }))).toBeFalse();
+  });
+});
+
+describe('AuthService toasts while the language file is loading', () => {
+  let httpTesting: HttpTestingController;
+  let spies: ReturnType<typeof ionicSpies>;
+
+  beforeEach(() => {
+    spies = ionicSpies();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NavController, useValue: spies.navCtrl },
+        { provide: ToastController, useValue: spies.toastController },
+        // The app's loader, not the synchronous one the other specs use.
+        provideTranslateService({
+          loader: provideTranslateHttpLoader({
+            prefix: TRANSLATIONS_PATH,
+            suffix: '.json',
+            useHttpBackend: true,
+          }),
+        }),
+      ],
+    });
+    httpTesting = TestBed.inject(HttpTestingController);
+    spyOn(console, 'warn');
+  });
+
+  afterEach(() => httpTesting.verify());
+
+  it('should wait for the file before saying that sign-in failed, never showing the key', async () => {
+    // Start-up has asked for the Spanish file, which has not arrived yet.
+    TestBed.inject(TranslateService).use('es').subscribe();
+    const request = httpTesting.expectOne(`${TRANSLATIONS_PATH}es.json`);
+
+    // A sign-in link that opened the app is rejected meanwhile.
+    await TestBed.inject(AuthService).acceptSignIn({ token: 'abc', nonce: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(spies.toastController.create).not.toHaveBeenCalled();
+
+    request.flush(TRANSLATION_FILES.es);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(spies.toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: SIGN_IN_REJECTED_MESSAGE }),
+    );
+    expect(spies.toast.present).toHaveBeenCalledTimes(1);
   });
 });

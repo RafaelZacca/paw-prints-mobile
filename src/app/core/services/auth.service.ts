@@ -5,6 +5,7 @@ import { Browser } from '@capacitor/browser';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { LoaderService } from './loader.service';
 import { RuntimeConfigService } from './runtime-config.service';
@@ -22,14 +23,14 @@ export const SESSION_CHECK_TIMEOUT_MS = 10_000;
 export const SESSION_CHECK = new HttpContextToken<boolean>(() => false);
 
 /** Shown on the login screen when the API ends a session while the app is in use. */
-export const SESSION_ENDED_MESSAGE = 'Tu sesión terminó. Inicia sesión de nuevo.';
+export const SESSION_ENDED_MESSAGE_KEY = 'auth.sessionEnded';
 
 /**
  * Shown when a sign-in callback doesn't answer the sign-in the user started.
  * Neutral on purpose: the same message covers a forged link and a sign-in
  * that simply took too long.
  */
-export const SIGN_IN_REJECTED_MESSAGE = 'No pudimos iniciar tu sesión. Inténtalo de nuevo.';
+export const SIGN_IN_REJECTED_MESSAGE_KEY = 'auth.signInRejected';
 
 /** What a sign-in callback carries back from the API. */
 export interface SignInCallback {
@@ -129,6 +130,7 @@ export class AuthService {
   private loaderService = inject(LoaderService);
   private signInNonce = inject(SignInNonceService);
   private runtimeConfig = inject(RuntimeConfigService);
+  private translate = inject(TranslateService);
   private deepLinkListener?: Promise<PluginListenerHandle>;
   /** The last token endSession() was asked to end, so it ends each session once. */
   private endedSessionToken: string | null = null;
@@ -236,7 +238,7 @@ export class AuthService {
     }
 
     this.loaderService.hide();
-    void this.presentToast(SESSION_ENDED_MESSAGE);
+    void this.presentToast(SESSION_ENDED_MESSAGE_KEY);
   }
 
   /**
@@ -300,15 +302,19 @@ export class AuthService {
   private rejectSignIn(): false {
     // Never log the URL, the token or the nonce.
     console.warn('Rejecting a sign-in callback that does not answer the pending sign-in');
-    void this.presentToast(SIGN_IN_REJECTED_MESSAGE);
+    void this.presentToast(SIGN_IN_REJECTED_MESSAGE_KEY);
     return false;
   }
 
-  /** Shows a short message at the bottom of the screen. Never throws. */
-  private async presentToast(message: string): Promise<void> {
+  /**
+   * Shows a short message, in the app language, at the bottom of the screen. Never throws.
+   * Waits for the language file: a sign-in link that opens the app can be handled while it is
+   * still loading.
+   */
+  private async presentToast(messageKey: string): Promise<void> {
     try {
       const toast = await this.toastController.create({
-        message,
+        message: await this.translate.getAsync(messageKey),
         duration: 3000,
         position: 'bottom',
         color: 'medium',

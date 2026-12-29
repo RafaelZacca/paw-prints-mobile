@@ -8,6 +8,7 @@ import { IsActiveMatchOptions, NavigationEnd, Router } from '@angular/router';
 import { Pet } from '@models/pet.model';
 import { PetService } from '@services/pet.service';
 import { filter } from 'rxjs';
+import { TranslatePipe } from '@ngx-translate/core';
 
 const HOME_URL_MATCH: IsActiveMatchOptions = {
   paths: 'exact',
@@ -21,7 +22,7 @@ const HOME_URL_MATCH: IsActiveMatchOptions = {
   templateUrl: './home.page.html',
   styleUrls: ['./home.page.scss'],
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, CommonModule],
+  imports: [IonContent, IonButton, IonIcon, CommonModule, TranslatePipe],
 })
 export class HomePage {
   pets: Pet[] = [];

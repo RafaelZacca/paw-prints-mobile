@@ -4,13 +4,14 @@ import { User } from '@models/user.model';
 import { UserService } from '@services/user.service';
 import { AuthService } from '@services/auth.service';
 import { CommonModule } from '@angular/common';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-profile',
   templateUrl: './profile.page.html',
   styleUrls: ['./profile.page.scss'],
   standalone: true,
-  imports: [IonButton, IonIcon, IonContent, CommonModule],
+  imports: [IonButton, IonIcon, IonContent, CommonModule, TranslatePipe],
 })
 export class ProfilePage {
   public user: User | undefined = undefined;

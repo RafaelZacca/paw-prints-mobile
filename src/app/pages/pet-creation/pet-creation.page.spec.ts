@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpRequest, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   TestRequest,
@@ -12,10 +12,13 @@ import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { Pet } from '@models/pet.model';
+import { PetService } from '@services/pet.service';
+import { throwError } from 'rxjs';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 import { PetCreationPage } from './pet-creation.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 describe('PetCreationPage', () => {
   let component: PetCreationPage;
@@ -80,22 +83,23 @@ describe('PetCreationPage', () => {
 
   // Blurs the native field inside an ion-input/ion-textarea, so Ionic emits the real `ionBlur`
   // that its value accessor turns into "touched".
-  const blurField = async (selector: string) => {
-    const el = host().querySelector(selector) as HTMLElement;
+  const blurField = async (selector: string | HTMLElement) => {
+    const el =
+      typeof selector === 'string' ? (host().querySelector(selector) as HTMLElement) : selector;
     let native = el.querySelector<HTMLElement>('input, textarea');
     for (let i = 0; !native && i < 50; i++) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       native = el.querySelector<HTMLElement>('input, textarea');
     }
     if (!native) {
-      fail(`${selector} never rendered its native field`);
+      fail(`${el.tagName} never rendered its native field`);
       return;
     }
     const ionBlur = jasmine.createSpy('ionBlur');
     el.addEventListener('ionBlur', ionBlur, { once: true });
     native.dispatchEvent(new FocusEvent('focus'));
     native.dispatchEvent(new FocusEvent('blur'));
-    expect(ionBlur).withContext(`${selector} emitted ionBlur`).toHaveBeenCalled();
+    expect(ionBlur).withContext(`${el.tagName} emitted ionBlur`).toHaveBeenCalled();
   };
 
   const thumbnails = () =>
@@ -130,6 +134,7 @@ describe('PetCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [PetCreationPage],
       providers: [
+        ...provideTestTranslations(),
         // No animations, so no date picker sheet is still animating when a test ends.
         provideIonicAngular({ animated: false }),
         provideRouter([]),
@@ -248,10 +253,15 @@ describe('PetCreationPage', () => {
       component.pet.name = '  ';
       await render();
 
-      const textFields: { selector: string; field: Field }[] = [
-        { selector: 'ion-input[placeholder="Nombre"]', field: 'name' },
-        { selector: 'ion-input[placeholder="Ubicación"]', field: 'location' },
-        { selector: 'ion-input[placeholder="Raza"]', field: 'breed' },
+      // The placeholders are bound as properties, so they are matched on the element property.
+      const withPlaceholder = (placeholder: string) =>
+        Array.from(host().querySelectorAll<HTMLIonInputElement>('ion-input')).find(
+          (input) => input.placeholder === placeholder,
+        )!;
+      const textFields: { selector: string | HTMLElement; field: Field }[] = [
+        { selector: withPlaceholder('Nombre'), field: 'name' },
+        { selector: withPlaceholder('Ubicación'), field: 'location' },
+        { selector: withPlaceholder('Raza'), field: 'breed' },
         { selector: 'ion-textarea', field: 'description' },
       ];
       const marked: Field[] = [];
@@ -828,5 +838,128 @@ describe('PetCreationPage', () => {
       httpTesting.expectNone(isPetImagePost);
       expect(router.navigate).toHaveBeenCalledOnceWith(['/tabs/home']);
     });
+  });
+});
+
+describe('PetCreationPage in English', () => {
+  let component: PetCreationPage;
+  let fixture: ComponentFixture<PetCreationPage>;
+  let petService: jasmine.SpyObj<PetService>;
+  let toastController: jasmine.SpyObj<ToastController>;
+
+  const host = (): HTMLElement => fixture.nativeElement;
+  const text = () => host().textContent ?? '';
+  const render = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    petService = jasmine.createSpyObj<PetService>('PetService', ['createPet', 'uploadPetImages']);
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo({
+      present: () => Promise.resolve(),
+    } as unknown as HTMLIonToastElement);
+
+    TestBed.configureTestingModule({
+      imports: [PetCreationPage],
+      providers: [
+        ...provideTestTranslations('en'),
+        provideIonicAngular({ animated: false }),
+        provideRouter([]),
+        { provide: PetService, useValue: petService },
+        { provide: ToastController, useValue: toastController },
+      ],
+    });
+
+    fixture = TestBed.createComponent(PetCreationPage);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('should show the form in English', async () => {
+    await render();
+
+    const placeholders = Array.from(
+      host().querySelectorAll<HTMLIonInputElement | HTMLIonTextareaElement>(
+        'ion-input, ion-textarea',
+      ),
+    ).map((field) => field.placeholder);
+    const tiles = (selector: string) =>
+      Array.from(host().querySelectorAll(`${selector} .button-content span`)).map((span) =>
+        span.textContent?.trim(),
+      );
+
+    expect(host().querySelector('h2')?.textContent).toBe('New pet');
+    expect(placeholders).toEqual(['Name', 'Location', 'Breed', 'Description']);
+    expect(text()).toContain('Date of birth');
+    expect(tiles('.type-selection')).toEqual([
+      'Dog',
+      'Cat',
+      'Bird',
+      'Reptile',
+      'Fish',
+      'Rodent',
+      'Horse',
+      'Cow',
+      'Sheep',
+      'Goat',
+      'Pig',
+    ]);
+    expect(tiles('.gender-selection')).toEqual(['Female', 'Male']);
+    expect(host().querySelector('.add-pet-button')?.textContent?.trim()).toBe('All done!');
+    expect(host().querySelector('.cat-image')?.getAttribute('alt')).toBe('Cat logo');
+  });
+
+  it('should mark the empty required fields in English', async () => {
+    component.submitPet();
+    await render();
+
+    const errors = Array.from(host().querySelectorAll('.field-error')).map((error) =>
+      error.textContent?.trim(),
+    );
+    expect(errors).toEqual(Array(7).fill('Required field'));
+  });
+
+  it('should say in English that the pet could not be saved', async () => {
+    spyOn(console, 'error');
+    petService.createPet.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    component.selectPetType(PetTypes.DOG);
+    component.pet = {
+      name: 'Luna',
+      birthDate: '2020-01-15T00:00:00',
+      location: 'Montevideo',
+      gender: PetGenders.FEMALE,
+      breed: 'Mestiza',
+      description: 'Muy juguetona',
+    };
+
+    component.submitPet();
+    await fixture.whenStable();
+
+    expect(toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: "We couldn't save the pet. Please try again." }),
+    );
+  });
+
+  it('should open the native chooser with the English labels on a device', async () => {
+    const getPhoto = spyOn(CameraWeb.prototype, 'getPhoto').and.resolveTo({
+      base64String: 'abc123',
+      format: 'jpeg',
+      saved: false,
+    } as Photo);
+    spyOn(Capacitor, 'getPlatform').and.returnValue('android');
+
+    await component.uploadPhoto();
+
+    expect(getPhoto).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        promptLabelHeader: 'Photo',
+        promptLabelPhoto: 'Choose from library',
+        promptLabelPicture: 'Take photo',
+        promptLabelCancel: 'Cancel',
+      }),
+    );
   });
 });

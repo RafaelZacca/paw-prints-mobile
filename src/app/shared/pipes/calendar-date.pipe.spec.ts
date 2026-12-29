@@ -22,6 +22,22 @@ describe('CalendarDatePipe', () => {
     });
   }
 
+  describe('in Spanish', () => {
+    const es = new CalendarDatePipe('es');
+
+    it('should show the long date as 10 de abril de 2021', () => {
+      expect(es.transform('2021-04-10', 'longDate')).toBe('10 de abril de 2021');
+    });
+
+    it('should keep the dd-MM-yyyy label', () => {
+      expect(es.transform('2021-04-10T23:30:00', 'dd-MM-yyyy')).toBe('10-04-2021');
+    });
+  });
+
+  it('should show the long date in English as April 10, 2021', () => {
+    expect(pipe.transform('2021-04-10', 'longDate')).toBe('April 10, 2021');
+  });
+
   for (const value of ['', null, undefined, 'garbage', '2021-02-30']) {
     it(`should give an empty string for ${JSON.stringify(value)}`, () => {
       expect(() => pipe.transform(value, 'MMMM d, yyyy')).not.toThrow();

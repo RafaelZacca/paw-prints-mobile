@@ -17,7 +17,7 @@
           <div class="info-line">
             <ion-icon name="female-outline" *ngIf="pet.gender === 'FEMALE'"></ion-icon>
             <ion-icon name="male-outline" *ngIf="pet.gender === 'MALE'"></ion-icon>
-            <span>Edad: {{ petAge }}</span>
+            <span>{{ 'petDetails.age' | translate: { age: petAge } }}</span>
           </div>
 
           <div class="info-line">
@@ -32,17 +32,17 @@
             <img *ngIf="petIcon.type === 'custom'" [src]="petIcon.value" class="custom-type-icon" />
           </ng-container>
 
-          <div class="birthdate">{{ pet.birthDate | calendarDate: 'MMMM d, yyyy' }}</div>
+          <div class="birthdate">{{ pet.birthDate | calendarDate: 'longDate' }}</div>
           <div class="breed">{{ pet.breed }}</div>
         </div>
       </div>
 
       <!-- Photo Gallery -->
       <div *ngIf="pet.images?.length" class="photo-section">
-        <h2>Fotos</h2>
+        <h2>{{ 'petDetails.photos' | translate }}</h2>
         <div class="photo-gallery">
           <div class="photo-slot" *ngFor="let img of pet.images">
-            <img [src]="img.imageBase64" alt="Pet photo" />
+            <img [src]="img.imageBase64" [alt]="'alt.petPhoto' | translate" />
           </div>
         </div>
       </div>
@@ -54,29 +54,29 @@
 
       <!-- Medical Records -->
       <div class="medical-info-section">
-        <h2>Información Médica</h2>
+        <h2>{{ 'petDetails.medicalInfo' | translate }}</h2>
 
         <ng-container *ngIf="pet.medicalRecords?.length ?? 0 > 0; else noRecords">
           <div *ngFor="let record of pet.medicalRecords" class="medical-card">
-            <img [src]="record.imageBase64 || 'assets/images/default-medical-record.png'" alt="Medical record image" />
+            <img [src]="record.imageBase64 || 'assets/images/default-medical-record.png'" [alt]="'alt.medicalRecordImage' | translate" />
             <div class="medical-text">
               <h3>{{ record.title }}</h3>
               <div class="record-dates" *ngIf="(record.date | calendarDate: 'dd-MM-yyyy') as recordDate">
                 <span class="record-date">{{ recordDate }}</span>
               </div>
-              <p class="sub">{{ getMedicalRecordTypeLabel(record.type) }}</p>
+              <p class="sub">{{ medicalRecordTypeLabelKey(record.type) | translate }}</p>
               <p>{{ record.description }}</p>
             </div>
           </div>
         </ng-container>
 
         <ng-template #noRecords>
-          <p>No posee</p>
+          <p>{{ 'petDetails.noRecords' | translate }}</p>
         </ng-template>
 
         <!-- Buttons -->
         <ion-button class="add-medical-record-button" expand="block" fill="outline" (click)="addNewMedicalRecord()">
-          Nuevo registro
+          {{ 'petDetails.newRecord' | translate }}
         </ion-button>
       </div>
     </div>

@@ -16,6 +16,7 @@ import { TabsComponent } from '@components/tabs/tabs.component';
 import { Pet } from '@models/pet.model';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { HomePage } from './home.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 // The app's outlet layout: Inicio inside the tabs, the tabs and the other pages in the root outlet.
 @Component({
@@ -64,6 +65,7 @@ describe('HomePage', () => {
     TestBed.configureTestingModule({
       imports: [TestRootComponent],
       providers: [
+        ...provideTestTranslations(),
         { provide: RouteReuseStrategy, useClass: IonicRouteStrategy },
         provideIonicAngular({ animated: false }),
         provideRouter([
@@ -153,5 +155,46 @@ describe('HomePage', () => {
 
     expect(text()).toContain('Rex');
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe('HomePage text', () => {
+  const rex = { id: '1', name: 'Rex', breed: 'Labrador', type: PetTypes.DOG } as Pet;
+
+  const render = (lang: 'es' | 'en') => {
+    TestBed.configureTestingModule({
+      imports: [HomePage],
+      providers: [
+        ...provideTestTranslations(lang),
+        provideIonicAngular({ animated: false }),
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    const fixture = TestBed.createComponent(HomePage);
+    fixture.componentInstance.pets = [rex];
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  };
+
+  it('should show the screen in Spanish', () => {
+    const host = render('es');
+
+    expect(host.querySelector('h1')?.textContent).toBe('Inicio');
+    expect(host.querySelector('h2')?.textContent).toBe('Mis mascotas');
+    expect(host.querySelector('.add-pet-button')?.textContent?.trim()).toBe('¡Nueva mascota!');
+    expect(host.querySelector('.pet-image')?.getAttribute('alt')).toBe('Imagen de la mascota');
+  });
+
+  it('should show the screen in English, with the pet data as typed', () => {
+    const host = render('en');
+
+    expect(host.querySelector('h1')?.textContent).toBe('Home');
+    expect(host.querySelector('h2')?.textContent).toBe('My pets');
+    expect(host.querySelector('.add-pet-button')?.textContent?.trim()).toBe('New pet!');
+    expect(host.querySelector('.pet-image')?.getAttribute('alt')).toBe('Pet image');
+    expect(host.textContent).toContain('Rex');
+    expect(host.textContent).toContain('Labrador');
   });
 });

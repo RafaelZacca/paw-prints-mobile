@@ -11,6 +11,7 @@ import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { registerAppIcons } from '@shared/utils/icon.utils';
 import { PetDetailsPage } from './pet-details.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 describe('PetDetailPage', () => {
   let component: PetDetailsPage;
@@ -20,6 +21,7 @@ describe('PetDetailPage', () => {
     TestBed.configureTestingModule({
       imports: [PetDetailsPage],
       providers: [
+        ...provideTestTranslations(),
         provideIonicAngular(),
         provideRouter([]),
         provideHttpClient(),
@@ -101,7 +103,7 @@ describe('PetDetailsPage images', () => {
     expect(host().querySelector('.custom-type-icon')?.getAttribute('src')).toBe(
       'assets/icons/dog.png',
     );
-    expect(host().querySelector('.birthdate')?.textContent?.trim()).toBe('January 15, 2020');
+    expect(host().querySelector('.birthdate')?.textContent?.trim()).toBe('15 de enero de 2020');
     expect(host().querySelector('.description-section')?.textContent).toContain('Muy juguetona');
     expect(host().querySelector('.photo-section')).toBeNull();
   };
@@ -113,6 +115,7 @@ describe('PetDetailsPage images', () => {
     TestBed.configureTestingModule({
       imports: [PetDetailsPage],
       providers: [
+        ...provideTestTranslations(),
         provideIonicAngular(),
         provideRouter([]),
         { provide: PetService, useValue: petService },
@@ -202,6 +205,7 @@ describe('PetDetailsPage birth date', () => {
     TestBed.configureTestingModule({
       imports: [PetDetailsPage],
       providers: [
+        ...provideTestTranslations(),
         provideIonicAngular(),
         provideRouter([]),
         { provide: PetService, useValue: petService },
@@ -214,10 +218,10 @@ describe('PetDetailsPage birth date', () => {
   });
 
   for (const birthDate of ['2021-04-10', '2021-04-10T00:00:00.000Z']) {
-    it(`should show ${birthDate} as April 10, 2021`, async () => {
+    it(`should show ${birthDate} as 10 de abril de 2021`, async () => {
       await open(petBornOn(birthDate));
 
-      expect(birthDateText()).toBe('April 10, 2021');
+      expect(birthDateText()).toBe('10 de abril de 2021');
     });
   }
 
@@ -261,5 +265,107 @@ describe('PetDetailsPage birth date', () => {
 
       expect(ageText()).toBe('Edad: 1 mes');
     });
+
+    it('should call a pet born this month a newborn', async () => {
+      await openOn(new Date(2021, 5, 15), '2021-06-01');
+
+      expect(ageText()).toBe('Edad: Recién nacido');
+    });
+
+    it('should call a pet without a valid birth date a newborn', async () => {
+      await openOn(new Date(2021, 5, 15), 'garbage');
+
+      expect(ageText()).toBe('Edad: Recién nacido');
+    });
+
+    it('should count several years', async () => {
+      await openOn(new Date(2026, 5, 15), '2021-04-10');
+
+      expect(ageText()).toBe('Edad: 5 años');
+    });
   });
+});
+
+describe('PetDetailsPage in English', () => {
+  let petService: jasmine.SpyObj<PetService>;
+  let fixture: ComponentFixture<PetDetailsPage>;
+
+  const pet = (birthDate: string, withPhoto = false): Pet => ({
+    id: '7',
+    name: 'Luna',
+    description: 'Muy juguetona',
+    type: PetTypes.DOG,
+    breed: 'Mestiza',
+    birthDate,
+    gender: PetGenders.FEMALE,
+    location: 'Montevideo',
+    medicalRecords: [],
+    images: withPhoto
+      ? [{ id: 1, petId: 7, imageBase64: 'data:image/png;base64,RED', isDefault: true }]
+      : [],
+  });
+
+  const host = (): HTMLElement => fixture.nativeElement;
+  const ageText = () => host().querySelector('.info-line span')?.textContent?.trim();
+
+  const openOn = async (today: Date, value: Pet) => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(today);
+    petService.getPetById.and.returnValue(of(value));
+    fixture = TestBed.createComponent(PetDetailsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    registerAppIcons();
+    petService = jasmine.createSpyObj<PetService>('PetService', ['getPetById']);
+
+    TestBed.configureTestingModule({
+      imports: [PetDetailsPage],
+      providers: [
+        ...provideTestTranslations('en'),
+        provideIonicAngular(),
+        provideRouter([]),
+        { provide: PetService, useValue: petService },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } },
+        },
+      ],
+    });
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('should show the screen text, the birth date and the age in English', async () => {
+    await openOn(new Date(2026, 5, 15), pet('2021-04-10', true));
+
+    const text = host().textContent ?? '';
+    expect(host().querySelector('.birthdate')?.textContent?.trim()).toBe('April 10, 2021');
+    expect(ageText()).toBe('Age: 5 years');
+    expect(text).toContain('Photos');
+    expect(text).toContain('Medical information');
+    expect(text).toContain('None yet');
+    expect(text).toContain('New record');
+    expect(host().querySelector('.photo-slot img')?.getAttribute('alt')).toBe('Pet photo');
+    // User data is shown as typed.
+    expect(text).toContain('Muy juguetona');
+  });
+
+  const ages: [string, Date, string, string][] = [
+    ['one year', new Date(2021, 0, 1), '2020-01-01', 'Age: 1 year'],
+    ['several months', new Date(2020, 11, 15), '2020-01-01', 'Age: 11 months'],
+    ['one month', new Date(2021, 5, 15), '2021-05-01', 'Age: 1 month'],
+    ['a newborn', new Date(2021, 5, 15), '2021-06-01', 'Age: Newborn'],
+    ['a pet without a valid birth date', new Date(2021, 5, 15), 'garbage', 'Age: Newborn'],
+  ];
+  for (const [name, today, birthDate, expected] of ages) {
+    it(`should show the age of ${name} in English`, async () => {
+      await openOn(today, pet(birthDate));
+
+      expect(ageText()).toBe(expected);
+    });
+  }
 });

@@ -1,0 +1,102 @@
+{
+  "age": {
+    "month": "{{count}} mes",
+    "months": "{{count}} meses",
+    "newborn": "Recién nacido",
+    "year": "{{count}} año",
+    "years": "{{count}} años"
+  },
+  "alt": {
+    "catLogo": "Logo de gato",
+    "dogLogo": "Logo de perro",
+    "googleLogo": "Logo de Google",
+    "medicalRecordImage": "Imagen del registro médico",
+    "petImage": "Imagen de la mascota",
+    "petPhoto": "Foto de la mascota",
+    "profilePicture": "Foto de perfil",
+    "stethoscope": "Imagen de un estetoscopio"
+  },
+  "auth": {
+    "sessionEnded": "Tu sesión terminó. Inicia sesión de nuevo.",
+    "signInRejected": "No pudimos iniciar tu sesión. Inténtalo de nuevo."
+  },
+  "common": {
+    "description": "Descripción",
+    "required": "Campo obligatorio",
+    "submit": "¡Terminamos!"
+  },
+  "datePicker": {
+    "cancel": "Cancelar",
+    "done": "Listo"
+  },
+  "genders": {
+    "FEMALE": "Hembra",
+    "MALE": "Macho"
+  },
+  "home": {
+    "myPets": "Mis mascotas",
+    "newPet": "¡Nueva mascota!"
+  },
+  "info": {
+    "description": "Con PAW PRINTS te ayudamos a mantener un registro de la historia clínica de todas tus mascotas, y de esa forma te ayudamos a cuidarlas, compartiendo el amor por ellas",
+    "version": "Versión 0.1"
+  },
+  "login": {
+    "about": "Acerca de",
+    "signIn": "Iniciar sesión"
+  },
+  "petDetails": {
+    "age": "Edad: {{age}}",
+    "medicalInfo": "Información Médica",
+    "newRecord": "Nuevo registro",
+    "noRecords": "No posee",
+    "photos": "Fotos"
+  },
+  "petForm": {
+    "birthDate": "Fecha de nacimiento",
+    "breed": "Raza",
+    "location": "Ubicación",
+    "name": "Nombre",
+    "saveError": "No pudimos guardar la mascota. Inténtalo de nuevo.",
+    "title": "Nueva mascota"
+  },
+  "petTypes": {
+    "BIRD": "Pájaro",
+    "CAT": "Gato",
+    "COW": "Vaca",
+    "DOG": "Perro",
+    "FISH": "Pez",
+    "GOAT": "Cabra",
+    "HORSE": "Caballo",
+    "PIG": "Cerdo",
+    "REPTILE": "Reptil",
+    "RODENT": "Roedor",
+    "SHEEP": "Oveja"
+  },
+  "photoPrompt": {
+    "camera": "Tomar foto",
+    "cancel": "Cancelar",
+    "header": "Foto",
+    "library": "Elegir de la galería"
+  },
+  "profile": {
+    "since": "Desde {{date}}",
+    "signOut": "Cerrar sesión"
+  },
+  "recordForm": {
+    "date": "Fecha de registro",
+    "name": "Nombre",
+    "saveError": "No pudimos guardar el registro. Inténtalo de nuevo.",
+    "title": "Nuevo registro"
+  },
+  "recordTypes": {
+    "CHECKUP": "Chequeo",
+    "SURGERY": "Cirugía",
+    "VACCINE": "Vacuna"
+  },
+  "tabs": {
+    "home": "Inicio",
+    "info": "Información",
+    "profile": "Perfil"
+  }
+}

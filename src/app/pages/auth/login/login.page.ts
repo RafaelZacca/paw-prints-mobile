@@ -2,13 +2,14 @@ import { Component } from '@angular/core';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { AuthService } from '@services/auth.service';
 import { LoaderService } from '@services/loader.service';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-login',
   templateUrl: './login.page.html',
   styleUrls: ['./login.page.scss'],
   standalone: true,
-  imports: [IonButton, IonContent],
+  imports: [IonButton, IonContent, TranslatePipe],
 })
 export class LoginPage {
   constructor(
