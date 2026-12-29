@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideIonicAngular } from '@ionic/angular/standalone';
+import { TranslateService } from '@ngx-translate/core';
 import { toCalendarDate } from '@shared/utils/calendar-date.utils';
 
 import { DatePickerSheetComponent } from './date-picker-sheet.component';
+import { provideTestTranslations } from '../../../core/testing/translate';
 
 describe('DatePickerSheetComponent', () => {
   let component: DatePickerSheetComponent;
@@ -56,7 +58,7 @@ describe('DatePickerSheetComponent', () => {
       imports: [DatePickerSheetComponent],
       // No animations, so no overlay is still animating when Jasmine finishes (Karma would
       // report "Disconnected").
-      providers: [provideIonicAngular({ animated: false })],
+      providers: [...provideTestTranslations(), provideIonicAngular({ animated: false })],
     });
 
     fixture = TestBed.createComponent(DatePickerSheetComponent);
@@ -110,6 +112,20 @@ describe('DatePickerSheetComponent', () => {
     const confirm = dt.shadowRoot!.querySelector('#confirm-button');
     expect(cancel.textContent?.trim()).toBe('Cancelar');
     expect(confirm?.textContent?.trim()).toBe('Listo');
+  });
+
+  it('should label the buttons Cancel and Done in English', async () => {
+    TestBed.inject(TranslateService).use('en');
+    const dt = await open('2021-04-10');
+
+    expect(dt.cancelText).toBe('Cancel');
+    expect(dt.doneText).toBe('Done');
+    const cancel = await waitFor(
+      () => dt.shadowRoot!.querySelector('#cancel-button'),
+      'the Cancel button',
+    );
+    expect(cancel.textContent?.trim()).toBe('Cancel');
+    expect(dt.shadowRoot!.querySelector('#confirm-button')?.textContent?.trim()).toBe('Done');
   });
 
   it('should give the calendar no value when none is stored', async () => {

@@ -16,7 +16,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import { MedicalRecordTypes } from '@shared/enums/medical-record-types.enum';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
-import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
+import { photoPromptLabels } from '@shared/utils/photo.utils';
 import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { MedicalRecordService } from '@services/medical-record.service';
 import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
@@ -24,6 +24,7 @@ import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blan
 import { toCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-medical-record-creation',
@@ -43,6 +44,7 @@ import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/d
     NotBlankValidatorDirective,
     CalendarDatePipe,
     DatePickerSheetComponent,
+    TranslatePipe,
   ],
 })
 export class MedicalRecordCreationPage implements OnInit {
@@ -76,6 +78,7 @@ export class MedicalRecordCreationPage implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private toastController: ToastController,
+    private translate: TranslateService,
   ) {}
 
   ngOnInit() {
@@ -98,7 +101,7 @@ export class MedicalRecordCreationPage implements OnInit {
           allowEditing: false,
           resultType: CameraResultType.Base64,
           source: CameraSource.Prompt,
-          ...PHOTO_PROMPT_LABELS,
+          ...photoPromptLabels(this.translate),
         });
 
         if (image.base64String) {
@@ -220,7 +223,7 @@ export class MedicalRecordCreationPage implements OnInit {
 
   private async presentSaveErrorToast() {
     const toast = await this.toastController.create({
-      message: 'No pudimos guardar el registro. Inténtalo de nuevo.',
+      message: this.translate.instant('recordForm.saveError'),
       color: 'danger',
       duration: 3000,
       position: 'bottom',

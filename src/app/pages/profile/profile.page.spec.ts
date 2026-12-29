@@ -7,6 +7,7 @@ import { UserService } from '@services/user.service';
 import { AuthService } from '@services/auth.service';
 
 import { ProfilePage } from './profile.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 describe('ProfilePage', () => {
   const storageKey = 'CapacitorStorage.access_token';
@@ -33,6 +34,7 @@ describe('ProfilePage', () => {
     TestBed.configureTestingModule({
       imports: [ProfilePage],
       providers: [
+        ...provideTestTranslations(),
         provideIonicAngular(),
         { provide: UserService, useValue: userService },
         { provide: AuthService, useValue: authService },

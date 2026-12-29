@@ -5,12 +5,12 @@
       <div class="custom-back-button" (click)="goBack()">
         <ion-icon name="arrow-back-outline"></ion-icon>
       </div>
-      <img src="assets/images/cat.png" alt="Cat logo" class="cat-image" />
+      <img src="assets/images/cat.png" [alt]="'alt.catLogo' | translate" class="cat-image" />
     </div>
 
     <!-- medical-record Information Card -->
     <div class="card">
-      <h2>Nuevo registro</h2>
+      <h2>{{ 'recordForm.title' | translate }}</h2>
 
       <!-- Medical Record Type Selection -->
       <div class="type-selection">
@@ -18,28 +18,28 @@
           [class.selected]="selectedMedicalType === type.value" (click)="selectMedicalType(type.value)">
           <div class="button-content">
             <ion-icon [name]="type.icon" class="native-icon"></ion-icon>
-            <span>{{ type.label }}</span>
+            <span>{{ type.labelKey | translate }}</span>
           </div>
         </ion-button>
       </div>
-      <div class="field-error" id="type-error" *ngIf="isTypeMissing">Campo obligatorio</div>
+      <div class="field-error" id="type-error" *ngIf="isTypeMissing">{{ 'common.required' | translate }}</div>
 
 
       <!-- Title -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="pricetag-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Nombre" [(ngModel)]="medicalRecord.title" #titleModel="ngModel" required
+        <ion-input [placeholder]="'recordForm.name' | translate" [(ngModel)]="medicalRecord.title" #titleModel="ngModel" required
           appNotBlank></ion-input>
       </ion-item>
-      <div class="field-error" id="title-error" *ngIf="isTitleMissing">Campo obligatorio</div>
+      <div class="field-error" id="title-error" *ngIf="isTitleMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Date -->
       <ion-item lines="none" class="custom-item" (click)="openDatePicker()">
         <ion-icon slot="start" name="calendar-outline" class="input-icon"></ion-icon>
-        <ion-label>{{ medicalRecord.date ? ( medicalRecord.date | calendarDate: 'dd-MM-yyyy') : 'Fecha de registro'
-          }}</ion-label>
+        <ion-label>{{ medicalRecord.date ? ( medicalRecord.date | calendarDate: 'dd-MM-yyyy') :
+          ('recordForm.date' | translate) }}</ion-label>
       </ion-item>
-      <div class="field-error" id="date-error" *ngIf="isDateMissing">Campo obligatorio</div>
+      <div class="field-error" id="date-error" *ngIf="isDateMissing">{{ 'common.required' | translate }}</div>
 
       <app-date-picker-sheet [isOpen]="showDateModal" [(value)]="medicalRecord.date"
         (closed)="onDateModalDismissed()"></app-date-picker-sheet>
@@ -47,10 +47,10 @@
       <!-- Description -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="create-outline" class="input-icon"></ion-icon>
-        <ion-textarea placeholder="Descripción" [(ngModel)]="medicalRecord.description"
+        <ion-textarea [placeholder]="'common.description' | translate" [(ngModel)]="medicalRecord.description"
           #descriptionModel="ngModel" required appNotBlank class="custom-textarea"></ion-textarea>
       </ion-item>
-      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">Campo obligatorio</div>
+      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Uploaded Photo -->
       <div class="photo-gallery">
@@ -68,7 +68,7 @@
       <!-- Buttons -->
       <ion-button class="add-medical-record-button" expand="block" fill="outline" [disabled]="isSubmitting"
         (click)="submitMedicalRecord()">
-        ¡Terminamos!
+        {{ 'common.submit' | translate }}
       </ion-button>
     </div>
   </div>

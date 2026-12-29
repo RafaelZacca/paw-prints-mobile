@@ -13,6 +13,7 @@ import { NavController } from '@ionic/angular/standalone';
 
 import { authGuard } from './auth.guard';
 import { expiredJwt, usableJwt } from '../testing/jwt';
+import { provideTestTranslations } from '../testing/translate';
 
 describe('authGuard', () => {
   const storageKey = 'CapacitorStorage.access_token';
@@ -38,6 +39,7 @@ describe('authGuard', () => {
     navCtrl = jasmine.createSpyObj<NavController>('NavController', ['setDirection']);
     TestBed.configureTestingModule({
       providers: [
+        ...provideTestTranslations(),
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),

@@ -13,6 +13,7 @@ import { authGuard } from '@guards/auth.guard';
 import { guestGuard } from '@guards/guest.guard';
 import { environment } from '@environments/environment';
 import { expiredJwt, usableJwt } from './core/testing/jwt';
+import { provideTestTranslations } from './core/testing/translate';
 
 describe('app routes', () => {
   const storageKey = 'CapacitorStorage.access_token';
@@ -25,6 +26,7 @@ describe('app routes', () => {
     localStorage.removeItem(storageKey);
     TestBed.configureTestingModule({
       providers: [
+        ...provideTestTranslations(),
         provideRouter(routes),
         provideHttpClient(),
         provideHttpClientTesting(),

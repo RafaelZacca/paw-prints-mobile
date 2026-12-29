@@ -5,12 +5,12 @@
       <div class="custom-back-button" (click)="goBack()">
         <ion-icon name="arrow-back-outline"></ion-icon>
       </div>
-      <img src="assets/images/cat.png" alt="Cat logo" class="cat-image" />
+      <img src="assets/images/cat.png" [alt]="'alt.catLogo' | translate" class="cat-image" />
     </div>
 
     <!-- Pet Information Card -->
     <div class="card">
-      <h2>Nueva mascota</h2>
+      <h2>{{ 'petForm.title' | translate }}</h2>
 
       <!-- Pet Type Selection -->
       <div class="type-selection">
@@ -21,34 +21,34 @@
               <ion-icon *ngIf="type.iconType === 'ionicon'" [name]="type.icon" class="native-icon"></ion-icon>
               <img *ngIf="type.iconType === 'custom'" [src]="type.icon" class="custom-icon" />
             </ng-container>
-            <span>{{ type.label }}</span>
+            <span>{{ type.labelKey | translate }}</span>
           </div>
         </ion-button>
       </div>
-      <div class="field-error" id="type-error" *ngIf="isTypeMissing">Campo obligatorio</div>
+      <div class="field-error" id="type-error" *ngIf="isTypeMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Name -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="pricetag-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Nombre" [(ngModel)]="pet.name" #nameModel="ngModel" required appNotBlank></ion-input>
+        <ion-input [placeholder]="'petForm.name' | translate" [(ngModel)]="pet.name" #nameModel="ngModel" required appNotBlank></ion-input>
       </ion-item>
-      <div class="field-error" id="name-error" *ngIf="isNameMissing">Campo obligatorio</div>
+      <div class="field-error" id="name-error" *ngIf="isNameMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Birthdate -->
       <ion-item lines="none" class="custom-item" (click)="openDatePicker()">
         <ion-icon slot="start" name="calendar-outline" class="input-icon"></ion-icon>
-        <ion-label>{{ pet.birthDate ? (pet.birthDate | calendarDate: 'dd-MM-yyyy') : 'Fecha de nacimiento'
-          }}</ion-label>
+        <ion-label>{{ pet.birthDate ? (pet.birthDate | calendarDate: 'dd-MM-yyyy') : ('petForm.birthDate' |
+          translate) }}</ion-label>
       </ion-item>
-      <div class="field-error" id="birth-date-error" *ngIf="isBirthDateMissing">Campo obligatorio</div>
+      <div class="field-error" id="birth-date-error" *ngIf="isBirthDateMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Location -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="location-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Ubicación" [(ngModel)]="pet.location" #locationModel="ngModel" required
+        <ion-input [placeholder]="'petForm.location' | translate" [(ngModel)]="pet.location" #locationModel="ngModel" required
           appNotBlank></ion-input>
       </ion-item>
-      <div class="field-error" id="location-error" *ngIf="isLocationMissing">Campo obligatorio</div>
+      <div class="field-error" id="location-error" *ngIf="isLocationMissing">{{ 'common.required' | translate }}</div>
 
       <app-date-picker-sheet [isOpen]="showBirthDateModal" [(value)]="pet.birthDate"
         (closed)="onBirthDateModalDismissed()"></app-date-picker-sheet>
@@ -61,18 +61,18 @@
             <ng-container>
               <ion-icon [name]="gender.icon" class="native-icon"></ion-icon>
             </ng-container>
-            <span>{{ gender.label }}</span>
+            <span>{{ gender.labelKey | translate }}</span>
           </div>
         </ion-button>
       </div>
-      <div class="field-error" id="gender-error" *ngIf="isGenderMissing">Campo obligatorio</div>
+      <div class="field-error" id="gender-error" *ngIf="isGenderMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Breed -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="paw-outline" class="input-icon"></ion-icon>
-        <ion-input placeholder="Raza" [(ngModel)]="pet.breed" #breedModel="ngModel" required appNotBlank></ion-input>
+        <ion-input [placeholder]="'petForm.breed' | translate" [(ngModel)]="pet.breed" #breedModel="ngModel" required appNotBlank></ion-input>
       </ion-item>
-      <div class="field-error" id="breed-error" *ngIf="isBreedMissing">Campo obligatorio</div>
+      <div class="field-error" id="breed-error" *ngIf="isBreedMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Uploaded Photos -->
       <div class="photo-gallery">
@@ -90,15 +90,15 @@
       <!-- Description -->
       <ion-item lines="none" class="custom-item">
         <ion-icon slot="start" name="create-outline" class="input-icon"></ion-icon>
-        <ion-textarea placeholder="Descripción" [(ngModel)]="pet.description" class="custom-textarea"
+        <ion-textarea [placeholder]="'common.description' | translate" [(ngModel)]="pet.description" class="custom-textarea"
           #descriptionModel="ngModel" required appNotBlank></ion-textarea>
       </ion-item>
-      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">Campo obligatorio</div>
+      <div class="field-error" id="description-error" *ngIf="isDescriptionMissing">{{ 'common.required' | translate }}</div>
 
       <!-- Buttons -->
       <ion-button class="add-pet-button" expand="block" fill="outline" [disabled]="isSubmitting"
         (click)="submitPet()">
-        ¡Terminamos!
+        {{ 'common.submit' | translate }}
       </ion-button>
     </div>
   </div>

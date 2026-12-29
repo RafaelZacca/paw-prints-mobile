@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -14,6 +15,7 @@ import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 describe('MedicalRecordCreationPage', () => {
   let component: MedicalRecordCreationPage;
@@ -104,6 +106,7 @@ describe('MedicalRecordCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [MedicalRecordCreationPage],
       providers: [
+        ...provideTestTranslations(),
         // No animations, so no date picker sheet is still animating when a test ends.
         provideIonicAngular({ animated: false }),
         provideRouter([]),
@@ -608,7 +611,10 @@ describe('MedicalRecordCreationPage', () => {
 
       expect(labels).toEqual(['Vacuna', 'Chequeo', 'Cirugía']);
       expect(icons).toEqual(['medkit-outline', 'search-outline', 'bandage-outline']);
-      expect(labels).toEqual(MEDICAL_RECORD_TYPE_OPTIONS.map((option) => option.label));
+      const translate = TestBed.inject(TranslateService);
+      expect(labels).toEqual(
+        MEDICAL_RECORD_TYPE_OPTIONS.map((option) => translate.instant(option.labelKey)),
+      );
       expect(icons).toEqual(MEDICAL_RECORD_TYPE_OPTIONS.map((option) => option.icon));
     });
 
@@ -733,5 +739,120 @@ describe('MedicalRecordCreationPage', () => {
         state: { reload: true },
       });
     });
+  });
+});
+
+describe('MedicalRecordCreationPage in English', () => {
+  let component: MedicalRecordCreationPage;
+  let fixture: ComponentFixture<MedicalRecordCreationPage>;
+  let medicalRecordService: jasmine.SpyObj<MedicalRecordService>;
+  let toastController: jasmine.SpyObj<ToastController>;
+
+  const host = (): HTMLElement => fixture.nativeElement;
+  const render = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    medicalRecordService = jasmine.createSpyObj<MedicalRecordService>('MedicalRecordService', [
+      'createMedicalRecord',
+    ]);
+    toastController = jasmine.createSpyObj<ToastController>('ToastController', ['create']);
+    toastController.create.and.resolveTo({
+      present: () => Promise.resolve(),
+    } as unknown as HTMLIonToastElement);
+
+    TestBed.configureTestingModule({
+      imports: [MedicalRecordCreationPage],
+      providers: [
+        ...provideTestTranslations('en'),
+        provideIonicAngular({ animated: false }),
+        provideRouter([]),
+        { provide: MedicalRecordService, useValue: medicalRecordService },
+        { provide: ToastController, useValue: toastController },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } },
+        },
+      ],
+    });
+
+    fixture = TestBed.createComponent(MedicalRecordCreationPage);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('should show the form in English', async () => {
+    await render();
+
+    const placeholders = Array.from(
+      host().querySelectorAll<HTMLIonInputElement | HTMLIonTextareaElement>(
+        'ion-input, ion-textarea',
+      ),
+    ).map((field) => field.placeholder);
+    const tiles = Array.from(host().querySelectorAll('.type-button span')).map((span) =>
+      span.textContent?.trim(),
+    );
+
+    expect(host().querySelector('h2')?.textContent).toBe('New record');
+    expect(tiles).toEqual(['Vaccine', 'Checkup', 'Surgery']);
+    expect(placeholders).toEqual(['Name', 'Description']);
+    expect(host().textContent).toContain('Record date');
+    expect(host().querySelector('.add-medical-record-button')?.textContent?.trim()).toBe(
+      'All done!',
+    );
+    expect(host().querySelector('.cat-image')?.getAttribute('alt')).toBe('Cat logo');
+  });
+
+  it('should mark the empty required fields in English', async () => {
+    component.submitMedicalRecord();
+    await render();
+
+    const errors = Array.from(host().querySelectorAll('.field-error')).map((error) =>
+      error.textContent?.trim(),
+    );
+    expect(errors).toEqual(Array(4).fill('Required field'));
+  });
+
+  it('should say in English that the record could not be saved', async () => {
+    spyOn(console, 'error');
+    medicalRecordService.createMedicalRecord.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    component.selectMedicalType(MedicalRecordTypes.CHECKUP);
+    component.medicalRecord = {
+      title: 'Control anual',
+      description: 'Todo bien',
+      date: '2026-12-21T10:30:00',
+    };
+
+    component.submitMedicalRecord();
+    await fixture.whenStable();
+
+    expect(toastController.create).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ message: "We couldn't save the record. Please try again." }),
+    );
+  });
+
+  it('should open the native chooser with the English labels on a device', async () => {
+    const getPhoto = spyOn(CameraWeb.prototype, 'getPhoto').and.resolveTo({
+      base64String: 'abc123',
+      format: 'jpeg',
+      saved: false,
+    } as Photo);
+    spyOn(Capacitor, 'getPlatform').and.returnValue('ios');
+
+    await component.uploadPhoto();
+
+    expect(getPhoto).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        promptLabelHeader: 'Photo',
+        promptLabelPhoto: 'Choose from library',
+        promptLabelPicture: 'Take photo',
+        promptLabelCancel: 'Cancel',
+      }),
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
 import { of } from 'rxjs';
@@ -11,6 +12,7 @@ import { PetTypes } from '@shared/enums/pet-types.enum';
 import { registerAppIcons } from '@shared/utils/icon.utils';
 import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils';
 import { PetDetailsPage } from './pet-details.page';
+import { provideTestTranslations } from '../../core/testing/translate';
 
 describe('PetDetailsPage medical records', () => {
   const DEFAULT_RECORD_IMAGE = 'assets/images/default-medical-record.png';
@@ -70,6 +72,7 @@ describe('PetDetailsPage medical records', () => {
     TestBed.configureTestingModule({
       imports: [PetDetailsPage],
       providers: [
+        ...provideTestTranslations(),
         provideIonicAngular(),
         provideRouter([]),
         { provide: PetService, useValue: petService },
@@ -102,7 +105,8 @@ describe('PetDetailsPage medical records', () => {
     await open(pet(types.map((type, i) => record(i + 1, type))));
 
     types.forEach((type, i) => {
-      const tileLabel = MEDICAL_RECORD_TYPE_OPTIONS.find((option) => option.value === type)?.label;
+      const tileKey = MEDICAL_RECORD_TYPE_OPTIONS.find((option) => option.value === type)?.labelKey;
+      const tileLabel = TestBed.inject(TranslateService).instant(tileKey!);
       expect(typeLines()[i]).withContext(type).toBe(tileLabel!);
     });
   });

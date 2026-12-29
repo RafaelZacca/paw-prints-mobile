@@ -7,16 +7,17 @@ import { PetImage } from '@models/pet-image.model';
 import { PetService } from '@services/pet.service';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
-import { getMedicalRecordTypeLabel } from '@shared/utils/medical-record.utils';
+import { medicalRecordTypeLabelKey } from '@shared/utils/medical-record.utils';
 import { parseCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-pet-details',
   templateUrl: './pet-details.page.html',
   styleUrls: ['./pet-details.page.scss'],
   standalone: true,
-  imports: [CommonModule, IonContent, IonButton, IonIcon, CalendarDatePipe],
+  imports: [CommonModule, IonContent, IonButton, IonIcon, CalendarDatePipe, TranslatePipe],
 })
 export class PetDetailsPage implements OnInit {
   petId: string | null = null;
@@ -28,6 +29,7 @@ export class PetDetailsPage implements OnInit {
     private route: ActivatedRoute,
     private petService: PetService,
     private router: Router,
+    private translate: TranslateService,
   ) {}
 
   ngOnInit() {
@@ -69,18 +71,22 @@ export class PetDetailsPage implements OnInit {
     const birthDate = parseCalendarDate(birthDateString);
     if (!birthDate) {
       // Without a valid date there is no age to count.
-      return 'Recién nacido';
+      return this.translate.instant('age.newborn');
     }
     const today = new Date();
     const diffYears = today.getFullYear() - birthDate.getFullYear();
     const diffMonths = today.getMonth() - birthDate.getMonth();
 
     if (diffYears > 0) {
-      return `${diffYears} año${diffYears > 1 ? 's' : ''}`;
+      return this.translate.instant(diffYears > 1 ? 'age.years' : 'age.year', {
+        count: diffYears,
+      });
     } else if (diffMonths > 0) {
-      return `${diffMonths} mes${diffMonths > 1 ? 'es' : ''}`;
+      return this.translate.instant(diffMonths > 1 ? 'age.months' : 'age.month', {
+        count: diffMonths,
+      });
     } else {
-      return 'Recién nacido';
+      return this.translate.instant('age.newborn');
     }
   }
 
@@ -88,8 +94,8 @@ export class PetDetailsPage implements OnInit {
     return getPetIcon(type);
   }
 
-  getMedicalRecordTypeLabel(type: string | null | undefined) {
-    return getMedicalRecordTypeLabel(type);
+  medicalRecordTypeLabelKey(type: string | null | undefined) {
+    return medicalRecordTypeLabelKey(type);
   }
 
   addNewMedicalRecord() {

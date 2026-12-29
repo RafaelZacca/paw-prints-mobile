@@ -1,12 +1,12 @@
 <ion-content class="profile-content">
   <div class="header">
-    <h1>Perfil</h1>
+    <h1>{{ 'tabs.profile' | translate }}</h1>
   </div>
 
   <ng-container *ngIf="user as u">
     <div class="profile-picture-container">
       <div class="profile-picture">
-        <img [src]="u.image ? u.image : defaultAvatar" alt="Profile picture" />
+        <img [src]="u.image ? u.image : defaultAvatar" [alt]="'alt.profilePicture' | translate" />
       </div>
     </div>
 
@@ -35,6 +35,6 @@
 
   <ion-button class="sign-out-button" expand="block" fill="outline" (click)="signOut()">
     <ion-icon slot="start" name="log-out-outline"></ion-icon>
-    Cerrar sesión
+    {{ 'profile.signOut' | translate }}
   </ion-button>
 </ion-content>

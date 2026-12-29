@@ -17,7 +17,7 @@ import { Router } from '@angular/router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
 import { getPetIcon } from '@shared/utils/pet.utils';
-import { PHOTO_PROMPT_LABELS } from '@shared/utils/photo.utils';
+import { photoPromptLabels } from '@shared/utils/photo.utils';
 import { isUnauthorized } from '@shared/utils/http-error.utils';
 import { Capacitor } from '@capacitor/core';
 import { CreatePetDto } from '@shared/dtos/create-pet.dto';
@@ -27,6 +27,7 @@ import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blan
 import { toCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
 import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-pet-creation',
@@ -46,6 +47,7 @@ import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/d
     NotBlankValidatorDirective,
     CalendarDatePipe,
     DatePickerSheetComponent,
+    TranslatePipe,
   ],
 })
 export class PetCreationPage {
@@ -67,44 +69,15 @@ export class PetCreationPage {
     const petIcon = getPetIcon(petType);
 
     return {
-      label: this.capitalizePetType(petType),
+      labelKey: `petTypes.${petType}`,
       value: petType,
       icon: petIcon.value,
       iconType: petIcon.type,
     };
   });
-
-  private capitalizePetType(petType: string): string {
-    switch (petType) {
-      case PetTypes.DOG:
-        return 'Perro';
-      case PetTypes.CAT:
-        return 'Gato';
-      case PetTypes.BIRD:
-        return 'Pájaro';
-      case PetTypes.REPTILE:
-        return 'Reptil';
-      case PetTypes.FISH:
-        return 'Pez';
-      case PetTypes.RODENT:
-        return 'Roedor';
-      case PetTypes.HORSE:
-        return 'Caballo';
-      case PetTypes.COW:
-        return 'Vaca';
-      case PetTypes.SHEEP:
-        return 'Oveja';
-      case PetTypes.GOAT:
-        return 'Cabra';
-      case PetTypes.PIG:
-        return 'Cerdo';
-      default:
-        return petType;
-    }
-  }
   genderTypes = [
-    { label: 'Hembra', value: PetGenders.FEMALE, icon: 'female-outline' },
-    { label: 'Macho', value: PetGenders.MALE, icon: 'male-outline' },
+    { labelKey: 'genders.FEMALE', value: PetGenders.FEMALE, icon: 'female-outline' },
+    { labelKey: 'genders.MALE', value: PetGenders.MALE, icon: 'male-outline' },
   ];
 
   selectedType: string | null = null;
@@ -129,6 +102,7 @@ export class PetCreationPage {
     private router: Router,
     private location: Location,
     private toastController: ToastController,
+    private translate: TranslateService,
   ) {}
 
   selectPetType(type: string) {
@@ -151,7 +125,7 @@ export class PetCreationPage {
           allowEditing: false,
           resultType: CameraResultType.Base64,
           source: CameraSource.Prompt,
-          ...PHOTO_PROMPT_LABELS,
+          ...photoPromptLabels(this.translate),
         });
 
         if (image.base64String) {
@@ -320,7 +294,7 @@ export class PetCreationPage {
 
   private async presentSaveErrorToast() {
     const toast = await this.toastController.create({
-      message: 'No pudimos guardar la mascota. Inténtalo de nuevo.',
+      message: this.translate.instant('petForm.saveError'),
       color: 'danger',
       duration: 3000,
       position: 'bottom',

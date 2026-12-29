@@ -1,14 +1,14 @@
 <ion-content class="home-content" scroll-y="true" fullscreen="true">
   <div class="header">
-    <h1>Inicio</h1>
+    <h1>{{ 'tabs.home' | translate }}</h1>
   </div>
 
   <div class="pets-section">
-    <h2>Mis mascotas</h2>
+    <h2>{{ 'home.myPets' | translate }}</h2>
 
     <div class="pets-list">
       <div *ngFor="let pet of pets" class="pet-card" (click)="goToPetDetails(pet.id)">
-        <img [src]="getDefaultPetImage(pet)" alt="Pet Image" class="pet-image" />
+        <img [src]="getDefaultPetImage(pet)" [alt]="'alt.petImage' | translate" class="pet-image" />
 
         <div class="pet-info">
           <div>
@@ -32,7 +32,7 @@
     </div>
 
     <ion-button class="add-pet-button" expand="block" fill="outline" (click)="addPet()">
-      ¡Nueva mascota!
+      {{ 'home.newPet' | translate }}
     </ion-button>
   </div>
 </ion-content>
