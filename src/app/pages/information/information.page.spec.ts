@@ -38,7 +38,7 @@ describe('InformationPage', () => {
 
     expect(text()).toContain('Information');
     expect(text()).toContain('Version 0.1');
-    expect(text()).toContain('With PAW PRINTS we help you');
+    expect(text()).toContain("PAW PRINTS helps you keep a record of your pets' medical history");
     expect(alt()).toBe('Stethoscope picture');
   });
 });
