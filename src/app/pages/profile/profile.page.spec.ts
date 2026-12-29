@@ -179,7 +179,8 @@ describe('ProfilePage text', () => {
     id: '1',
     email: 'owner@example.com',
     name: 'Owner',
-    createdAt: '2026-03-05T12:00:00.000Z',
+    // Local noon, so the day is 5 March in every time zone.
+    createdAt: new Date(2026, 2, 5, 12).toISOString(),
     petQuantity: 1,
   };
 
