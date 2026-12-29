@@ -34,11 +34,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Paw Prints usa la cámara para que tomes una foto de tu mascota o de sus registros médicos.</string>
+	<string>Paw Prints uses the camera so you can take a photo of your pet or its medical records.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Paw Prints solo pide este permiso para guardar en tu galería una foto tomada en la app.</string>
+	<string>Paw Prints only asks for this to save a photo taken in the app to your library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Paw Prints usa tus fotos para que elijas una imagen de tu mascota o de sus registros médicos.</string>
+	<string>Paw Prints uses your photos so you can choose a picture of your pet or its medical records.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIApplicationSceneManifest</key>

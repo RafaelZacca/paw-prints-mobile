@@ -1,0 +1,4 @@
+/* Permission texts for English and for any language the app isn't translated into. */
+"NSCameraUsageDescription" = "Paw Prints uses the camera so you can take a photo of your pet or its medical records.";
+"NSPhotoLibraryUsageDescription" = "Paw Prints uses your photos so you can choose a picture of your pet or its medical records.";
+"NSPhotoLibraryAddUsageDescription" = "Paw Prints only asks for this to save a photo taken in the app to your library.";
