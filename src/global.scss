@@ -56,3 +56,20 @@ ion-toast::part(button) {
 ion-alert.md .alert-button {
     text-transform: none;
 }
+
+/* Sheet as tall as its calendar. The bottom padding keeps Cancelar/Listo above the home indicator. */
+ion-modal.date-picker-sheet {
+    --height: auto;
+
+    .ion-page {
+        position: relative;
+        display: block;
+        contain: content;
+    }
+
+    ion-datetime {
+        width: 100%;
+        max-width: none;
+        padding-bottom: var(--ion-safe-area-bottom, 0px);
+    }
+}

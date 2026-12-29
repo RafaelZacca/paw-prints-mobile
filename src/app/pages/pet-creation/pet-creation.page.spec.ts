@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -13,6 +14,7 @@ import { CameraWeb } from '@capacitor/camera/dist/esm/web';
 import { Pet } from '@models/pet.model';
 import { PetTypes } from '@shared/enums/pet-types.enum';
 import { PetGenders } from '@shared/enums/pet-genders.enum';
+import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 import { PetCreationPage } from './pet-creation.page';
 
 describe('PetCreationPage', () => {
@@ -107,6 +109,17 @@ describe('PetCreationPage', () => {
     fixture.detectChanges();
   };
 
+  // Ionic moves a presented sheet to <body>, so the fixture teardown does not remove it. Every
+  // sheet a test opened is closed and removed here, so none is left for later specs.
+  const removeDatePickerSheets = async () => {
+    for (const sheet of Array.from(
+      document.querySelectorAll<HTMLIonModalElement>('ion-modal.date-picker-sheet'),
+    )) {
+      await sheet.dismiss().catch(() => undefined);
+      sheet.remove();
+    }
+  };
+
   beforeEach(() => {
     // Never the real controller: an Ionic overlay still animating after Jasmine finishes
     // makes Karma report "Disconnected".
@@ -117,7 +130,8 @@ describe('PetCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [PetCreationPage],
       providers: [
-        provideIonicAngular(),
+        // No animations, so no date picker sheet is still animating when a test ends.
+        provideIonicAngular({ animated: false }),
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -273,16 +287,6 @@ describe('PetCreationPage', () => {
       expect(markedFields()).toEqual([]);
     });
 
-    it('should not mark the birth date when one is picked', async () => {
-      component.openDatePicker();
-      component.pet.birthDate = '2020-01-15T00:00:00';
-      component.onBirthDateSelected();
-      component.onBirthDateModalDismissed();
-      await render();
-
-      expect(markedFields()).toEqual([]);
-    });
-
     it('should mark the type and gender only after a submit, and clear them once selected', async () => {
       fillForm();
       component.selectedType = null;
@@ -353,6 +357,7 @@ describe('PetCreationPage', () => {
 
   describe('birth date', () => {
     afterEach(() => httpTesting.verify());
+    afterEach(removeDatePickerSheets);
 
     const birthDateLabel = () =>
       host()
@@ -388,6 +393,63 @@ describe('PetCreationPage', () => {
         expect(birthDateLabel()).toBe(label);
       });
     }
+
+    const picker = (): DatePickerSheetComponent =>
+      fixture.debugElement.query(By.directive(DatePickerSheetComponent)).componentInstance;
+
+    it('should open the picker on the stored date', async () => {
+      component.pet.birthDate = '2021-04-10T12:00:00';
+      await render();
+      expect(picker().isOpen).toBeFalse();
+
+      component.openDatePicker();
+      await render();
+
+      expect(picker().isOpen).toBeTrue();
+      expect(picker().value).toBe('2021-04-10T12:00:00');
+    });
+
+    it('should keep the date confirmed in the picker', async () => {
+      component.openDatePicker();
+      await render();
+
+      picker().valueChange.emit('2021-04-10T12:00:00');
+      picker().closed.emit();
+      await render();
+
+      expect(component.pet.birthDate).toBe('2021-04-10T12:00:00');
+      expect(component.showBirthDateModal).toBeFalse();
+      expect(picker().isOpen).toBeFalse();
+      expect(markedFields()).toEqual([]);
+      expect(birthDateLabel()).toBe('10-04-2021');
+    });
+
+    it('should keep the earlier date when the picker closes without a confirm', async () => {
+      component.pet.birthDate = '2021-04-10T12:00:00';
+      component.openDatePicker();
+      await render();
+
+      picker().closed.emit();
+      await render();
+
+      expect(component.pet.birthDate).toBe('2021-04-10T12:00:00');
+      expect(component.showBirthDateModal).toBeFalse();
+      expect(markedFields()).toEqual([]);
+      expect(birthDateLabel()).toBe('10-04-2021');
+    });
+
+    it('should keep the placeholder and mark the field when the picker closes without a date', async () => {
+      component.openDatePicker();
+      await render();
+
+      picker().closed.emit();
+      await render();
+
+      expect(component.pet.birthDate).toBe('');
+      expect(component.showBirthDateModal).toBeFalse();
+      expect(markedFields()).toEqual(['birth-date']);
+      expect(birthDateLabel()).toBe('Fecha de nacimiento');
+    });
 
     it('should show the placeholder while no date is picked', async () => {
       await render();

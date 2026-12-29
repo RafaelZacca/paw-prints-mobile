@@ -9,8 +9,6 @@ import {
   IonLabel,
   IonInput,
   IonTextarea,
-  IonModal,
-  IonDatetime,
   ToastController,
 } from '@ionic/angular/standalone';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -25,6 +23,7 @@ import { CreateMedicalRecordDto } from '@shared/dtos/create-medical-record.dto';
 import { NotBlankValidatorDirective, isBlank } from '@shared/validators/not-blank.validator';
 import { toCalendarDate } from '@shared/utils/calendar-date.utils';
 import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
+import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 
 @Component({
   selector: 'app-medical-record-creation',
@@ -41,14 +40,12 @@ import { CalendarDatePipe } from '@shared/pipes/calendar-date.pipe';
     IonLabel,
     IonInput,
     IonTextarea,
-    IonModal,
-    IonDatetime,
     NotBlankValidatorDirective,
     CalendarDatePipe,
+    DatePickerSheetComponent,
   ],
 })
 export class MedicalRecordCreationPage implements OnInit {
-  @ViewChild('birthDateModal') dateModal!: IonModal;
   @ViewChild('fileInput', { static: false }) fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('titleModel') titleModel!: NgModel;
   @ViewChild('descriptionModel') descriptionModel!: NgModel;
@@ -193,10 +190,6 @@ export class MedicalRecordCreationPage implements OnInit {
 
   openDatePicker() {
     this.showDateModal = true;
-  }
-
-  onDateSelected() {
-    this.showDateModal = false;
   }
 
   onDateModalDismissed() {

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastController, provideIonicAngular } from '@ionic/angular/standalone';
@@ -11,6 +12,7 @@ import { MEDICAL_RECORD_TYPE_OPTIONS } from '@shared/utils/medical-record.utils'
 import { Capacitor } from '@capacitor/core';
 import { CameraResultType, CameraSource, Photo } from '@capacitor/camera';
 import { CameraWeb } from '@capacitor/camera/dist/esm/web';
+import { DatePickerSheetComponent } from '@shared/components/date-picker-sheet/date-picker-sheet.component';
 import { MedicalRecordCreationPage } from './medical-record-creation.page';
 
 describe('MedicalRecordCreationPage', () => {
@@ -67,6 +69,17 @@ describe('MedicalRecordCreationPage', () => {
     fixture.detectChanges();
   };
 
+  // Ionic moves a presented sheet to <body>, so the fixture teardown does not remove it. Every
+  // sheet a test opened is closed and removed here, so none is left for later specs.
+  const removeDatePickerSheets = async () => {
+    for (const sheet of Array.from(
+      document.querySelectorAll<HTMLIonModalElement>('ion-modal.date-picker-sheet'),
+    )) {
+      await sheet.dismiss().catch(() => undefined);
+      sheet.remove();
+    }
+  };
+
   beforeEach(() => {
     medicalRecordService = jasmine.createSpyObj<MedicalRecordService>('MedicalRecordService', [
       'createMedicalRecord',
@@ -91,7 +104,8 @@ describe('MedicalRecordCreationPage', () => {
     TestBed.configureTestingModule({
       imports: [MedicalRecordCreationPage],
       providers: [
-        provideIonicAngular(),
+        // No animations, so no date picker sheet is still animating when a test ends.
+        provideIonicAngular({ animated: false }),
         provideRouter([]),
         { provide: MedicalRecordService, useValue: medicalRecordService },
         { provide: ToastController, useValue: toastController },
@@ -306,16 +320,6 @@ describe('MedicalRecordCreationPage', () => {
       expect(markedFields()).toEqual([]);
     });
 
-    it('should not mark the date when one is picked', async () => {
-      component.openDatePicker();
-      component.medicalRecord.date = '2026-12-21T10:30:00';
-      component.onDateSelected();
-      component.onDateModalDismissed();
-      await render();
-
-      expect(markedFields()).toEqual([]);
-    });
-
     it('should mark the type only after a submit, and clear it once a type is selected', async () => {
       fillForm();
       component.selectedMedicalType = null;
@@ -348,6 +352,8 @@ describe('MedicalRecordCreationPage', () => {
   });
 
   describe('record date', () => {
+    afterEach(removeDatePickerSheets);
+
     const dateLabel = () =>
       host()
         .querySelector('ion-item:has(ion-icon[name="calendar-outline"]) ion-label')
@@ -380,6 +386,63 @@ describe('MedicalRecordCreationPage', () => {
         expect(dateLabel()).toBe(label);
       });
     }
+
+    const picker = (): DatePickerSheetComponent =>
+      fixture.debugElement.query(By.directive(DatePickerSheetComponent)).componentInstance;
+
+    it('should open the picker on the stored date', async () => {
+      component.medicalRecord.date = '2021-04-10T12:00:00';
+      await render();
+      expect(picker().isOpen).toBeFalse();
+
+      component.openDatePicker();
+      await render();
+
+      expect(picker().isOpen).toBeTrue();
+      expect(picker().value).toBe('2021-04-10T12:00:00');
+    });
+
+    it('should keep the date confirmed in the picker', async () => {
+      component.openDatePicker();
+      await render();
+
+      picker().valueChange.emit('2021-04-10T12:00:00');
+      picker().closed.emit();
+      await render();
+
+      expect(component.medicalRecord.date).toBe('2021-04-10T12:00:00');
+      expect(component.showDateModal).toBeFalse();
+      expect(picker().isOpen).toBeFalse();
+      expect(fieldError('date')).toBeNull();
+      expect(dateLabel()).toBe('10-04-2021');
+    });
+
+    it('should keep the earlier date when the picker closes without a confirm', async () => {
+      component.medicalRecord.date = '2021-04-10T12:00:00';
+      component.openDatePicker();
+      await render();
+
+      picker().closed.emit();
+      await render();
+
+      expect(component.medicalRecord.date).toBe('2021-04-10T12:00:00');
+      expect(component.showDateModal).toBeFalse();
+      expect(fieldError('date')).toBeNull();
+      expect(dateLabel()).toBe('10-04-2021');
+    });
+
+    it('should keep the placeholder and mark the field when the picker closes without a date', async () => {
+      component.openDatePicker();
+      await render();
+
+      picker().closed.emit();
+      await render();
+
+      expect(component.medicalRecord.date).toBe('');
+      expect(component.showDateModal).toBeFalse();
+      expect(fieldError('date')).not.toBeNull();
+      expect(dateLabel()).toBe('Fecha de registro');
+    });
 
     it('should show the placeholder while no date is picked', async () => {
       await render();
